@@ -7,6 +7,8 @@ urlpatterns = [
     path("health/", views.HealthCheckView.as_view(), name="health-check"),
     path("", include("skills.urls")),
     path("", include("accounts.urls")),
+    path("", include("companies.urls")),
+    path("", include("jobs.urls")),
     path(
         "validation-probe/",
         views.ValidationProbeView.as_view(),

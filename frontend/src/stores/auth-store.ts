@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react"
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
 
@@ -12,6 +13,7 @@ type AuthState = {
   refreshToken: string | null
   user: AuthUser | null
   setSession: (tokens: { access: string; refresh: string }, user: AuthUser) => void
+  updateTokens: (tokens: { access: string; refresh: string }) => void
   clearSession: () => void
 }
 
@@ -26,6 +28,11 @@ export const useAuthStore = create<AuthState>()(
           accessToken: tokens.access,
           refreshToken: tokens.refresh,
           user,
+        }),
+      updateTokens: (tokens) =>
+        set({
+          accessToken: tokens.access,
+          refreshToken: tokens.refresh,
         }),
       clearSession: () =>
         set({
@@ -45,3 +52,21 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 )
+
+export function useAuthHydrated() {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof window === "undefined" || !useAuthStore.persist) {
+        return () => {}
+      }
+      return useAuthStore.persist.onFinishHydration(onStoreChange)
+    },
+    () => {
+      if (typeof window === "undefined" || !useAuthStore.persist) {
+        return false
+      }
+      return useAuthStore.persist.hasHydrated()
+    },
+    () => false
+  )
+}

@@ -62,13 +62,13 @@ development_status:
   2-6-authprovider-schema-stub-phase-2: done
   epic-2-retrospective: done
 
-  epic-6: backlog
-  6-1-company-profile-api-ui: backlog
-  6-2-create-job-api-ui: backlog
-  6-3-manage-close-jobs: backlog
-  6-4-employer-jobs-list-empty-state: backlog
-  6-5-employer-route-guards: backlog
-  epic-6-retrospective: optional
+  epic-6: done
+  6-1-company-profile-api-ui: done
+  6-2-create-job-api-ui: done
+  6-3-manage-close-jobs: done
+  6-4-employer-jobs-list-empty-state: done
+  6-5-employer-route-guards: done
+  epic-6-retrospective: done
 
   epic-3: backlog
   3-1-job-list-pagination-api: backlog

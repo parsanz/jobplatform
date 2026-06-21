@@ -4,10 +4,11 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
+import { ToastProvider } from "@/components/shared/toast-provider"
 import { apiClient } from "@/lib/api/client"
 import { fa } from "@/lib/i18n/fa"
 import { cn } from "@/lib/utils"
-import { useAuthStore } from "@/stores/auth-store"
+import { useAuthHydrated, useAuthStore } from "@/stores/auth-store"
 
 type AppShellProps = {
   children: React.ReactNode
@@ -27,15 +28,19 @@ const seekerNav = [
 
 const employerNav = [
   { href: "/employer/jobs", label: fa.nav.employerJobs },
+  { href: "/employer/applicants", label: fa.nav.employerApplicants },
+  { href: "/employer/company", label: fa.nav.employerCompany },
 ]
 
 export function AppShell({ children }: AppShellProps) {
   const router = useRouter()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const hasHydrated = useAuthHydrated()
   const user = useAuthStore((state) => state.user)
   const clearSession = useAuthStore((state) => state.clearSession)
-  const isSeeker = user?.role === "job_seeker"
-  const isEmployer = user?.role === "employer"
+  const sessionUser = hasHydrated ? user : null
+  const isSeeker = sessionUser?.role === "job_seeker"
+  const isEmployer = sessionUser?.role === "employer"
   const publicNav = isSeeker ? seekerNav : isEmployer ? employerNav : guestNav
   const isAuthenticated = isSeeker || isEmployer
 
@@ -54,7 +59,8 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <ToastProvider>
+      <div className="min-h-screen bg-background text-foreground">
       <a
         href="#main-content"
         className="sr-only absolute start-4 top-4 z-50 rounded-md bg-card px-3 py-2 text-sm text-foreground focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-primary"
@@ -140,6 +146,7 @@ export function AppShell({ children }: AppShellProps) {
           {fa.app.footer}
         </div>
       </footer>
-    </div>
+      </div>
+    </ToastProvider>
   )
 }

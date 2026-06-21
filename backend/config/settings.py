@@ -165,6 +165,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "System", "description": "Health and API metadata"},
         {"name": "Skills", "description": "Predefined skill catalog (FR-9)"},
         {"name": "Auth", "description": "JWT login, register, and session"},
+        {"name": "Employer", "description": "Employer company and job management"},
     ],
 }
 

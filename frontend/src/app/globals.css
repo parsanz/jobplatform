@@ -99,7 +99,7 @@
   --popover: #111827;
   --popover-foreground: #f1f5f9;
   --primary: #60a5fa;
-  --primary-foreground: #0b1220;
+  --primary-foreground: #ffffff;
   --secondary: #1e3a5f;
   --secondary-foreground: #dbeafe;
   --muted: #1e293b;
@@ -122,7 +122,7 @@
   --sidebar: #0f172a;
   --sidebar-foreground: #f1f5f9;
   --sidebar-primary: #60a5fa;
-  --sidebar-primary-foreground: #0b1220;
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #1e3a5f;
   --sidebar-accent-foreground: #dbeafe;
   --sidebar-border: #1e3a5f;
@@ -166,5 +166,13 @@
 
   .surface-card {
     @apply rounded-xl border border-primary/10 bg-card shadow-md shadow-primary/5;
+  }
+
+  [data-slot="button"][data-variant="default"] {
+    color: var(--primary-foreground);
+  }
+
+  [data-slot="button"][data-variant="default"]:hover {
+    color: var(--primary-foreground);
   }
 }

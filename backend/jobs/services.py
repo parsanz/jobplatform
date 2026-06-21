@@ -1,0 +1,70 @@
+from django.db import transaction
+from django.utils import timezone
+
+from companies.models import Company
+from jobs.models import Job, JobSkill, JobStatus
+from skills.models import Skill
+
+
+def create_job(
+    *,
+    company: Company,
+    title: str,
+    description_md: str,
+    location: str = "",
+    employment_type: str = "",
+    skill_ids: list,
+) -> Job:
+    with transaction.atomic():
+        job = Job.objects.create(
+            company=company,
+            title=title.strip(),
+            description_md=description_md.strip(),
+            location=location.strip(),
+            employment_type=employment_type,
+            status=JobStatus.OPEN,
+            published_at=timezone.now(),
+        )
+        skills = list(Skill.objects.filter(id__in=skill_ids))
+        JobSkill.objects.bulk_create(
+            [JobSkill(job=job, skill=skill) for skill in skills],
+            ignore_conflicts=True,
+        )
+    return job
+
+
+def update_job(
+    *,
+    job: Job,
+    title: str | None = None,
+    description_md: str | None = None,
+    location: str | None = None,
+    employment_type: str | None = None,
+    status: str | None = None,
+    skill_ids: list | None = None,
+) -> Job:
+    with transaction.atomic():
+        if title is not None:
+            job.title = title.strip()
+        if description_md is not None:
+            job.description_md = description_md.strip()
+        if location is not None:
+            job.location = location.strip()
+        if employment_type is not None:
+            job.employment_type = employment_type
+        if status is not None:
+            job.status = status
+        job.save()
+
+        if skill_ids is not None:
+            JobSkill.objects.filter(job=job).exclude(skill_id__in=skill_ids).delete()
+            existing_skill_ids = set(
+                JobSkill.objects.filter(job=job).values_list("skill_id", flat=True)
+            )
+            new_skill_ids = [skill_id for skill_id in skill_ids if skill_id not in existing_skill_ids]
+            skills = list(Skill.objects.filter(id__in=new_skill_ids))
+            JobSkill.objects.bulk_create(
+                [JobSkill(job=job, skill=skill) for skill in skills],
+                ignore_conflicts=True,
+            )
+    return job
