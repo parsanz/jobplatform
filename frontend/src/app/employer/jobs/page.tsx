@@ -63,7 +63,9 @@ export default function EmployerJobsPage() {
       {hasJobs ? (
         <div className="flex justify-end">
           <Button asChild>
-            <Link href="/employer/jobs/new">{fa.employerJobs.postNewJob}</Link>
+            <Link href="/employer/jobs/new" >
+            <span className="text-primary-foreground text-xs">{fa.employerJobs.postNewJob}</span>
+            </Link>
           </Button>
         </div>
       ) : null}
