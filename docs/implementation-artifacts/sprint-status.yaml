@@ -1,0 +1,98 @@
+# generated: 2026-05-30
+# last_updated: 2026-06-10
+# project: jobplatform
+# project_key: NOKEY
+# tracking_system: file-system
+# story_location: docs/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+#
+# SPRINT DELIVERY ORDER (from epics.md): 1 → 2 → 6 → 3 → 4 → 5 → 7
+
+generated: 2026-05-30
+last_updated: 2026-06-10
+project: jobplatform
+project_key: NOKEY
+tracking_system: file-system
+story_location: docs/implementation-artifacts
+
+development_status:
+  epic-1: done
+  1-1-local-development-environment: done
+  1-2-api-health-core-error-format: done
+  1-3-skill-catalog-model-seed-data: done
+  1-4-jwt-authentication-plumbing: done
+  1-5-base-permissions-role-classes: done
+  1-6-frontend-appshell-theme-shared-states: done
+  epic-1-retrospective: optional
+
+  epic-2: done
+  2-1-job-seeker-registration-api-ui: done
+  2-2-employer-registration-api-ui: done
+  2-3-login-logout: done
+  2-4-password-reset-flow: done
+  2-5-cross-role-email-enforcement: done
+  2-6-authprovider-schema-stub-phase-2: done
+  epic-2-retrospective: done
+
+  epic-6: backlog
+  6-1-company-profile-api-ui: backlog
+  6-2-create-job-api-ui: backlog
+  6-3-manage-close-jobs: backlog
+  6-4-employer-jobs-list-empty-state: backlog
+  6-5-employer-route-guards: backlog
+  epic-6-retrospective: optional
+
+  epic-3: backlog
+  3-1-job-list-pagination-api: backlog
+  3-2-job-search-filters-api: backlog
+  3-3-job-detail-api: backlog
+  3-4-public-jobs-browse-detail-ui: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-job-seeker-profile-api-ui: backlog
+  4-2-profileskills-management: backlog
+  4-3-resume-upload-download: backlog
+  4-4-seeker-route-guards-navigation: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-apply-api-with-gate-snapshot: backlog
+  5-2-apply-ux-on-job-detail: backlog
+  5-3-my-applications-list-detail: backlog
+  epic-5-retrospective: optional
+
+  epic-7: backlog
+  7-1-application-status-service: backlog
+  7-2-per-job-applicant-list-api-ui: backlog
+  7-3-company-wide-applicant-inbox: backlog
+  7-4-resume-access-status-update-ui: backlog
+  epic-7-retrospective: optional
