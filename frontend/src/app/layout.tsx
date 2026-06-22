@@ -26,7 +26,7 @@ export default function RootLayout({
       lang="fa"
       className={`${vazirmatn.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-screen flex flex-col">
         <AppShell>{children}</AppShell>
       </body>
     </html>

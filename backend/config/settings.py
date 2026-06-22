@@ -167,6 +167,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Auth", "description": "JWT login, register, and session"},
         {"name": "Employer", "description": "Employer company and job management"},
         {"name": "Seeker", "description": "Job seeker profile, skills, and resume"},
+        {"name": "Applications", "description": "Job applications and apply flow"},
         {"name": "Jobs", "description": "Public job discovery"},
     ],
 }

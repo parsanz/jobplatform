@@ -125,7 +125,7 @@ export default function JobDetailPage({ params }: JobDetailPageProps) {
         </section>
       ) : null}
 
-      {!isClosed ? <ApplyBar jobId={job.id} /> : null}
+      {!isClosed ? <ApplyBar jobId={job.id} jobTitle={job.title} /> : null}
     </article>
   )
 }

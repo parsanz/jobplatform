@@ -8,7 +8,7 @@ import { fa } from "@/lib/i18n/fa"
 
 export default function Home() {
   return (
-    <div className="grid w-full gap-6">
+    <div className="flex flex-1 flex-col gap-6">
       <PageHero
         badge={fa.home.badge}
         description={fa.home.subtitle}

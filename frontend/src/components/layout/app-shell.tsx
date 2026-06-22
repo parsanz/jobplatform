@@ -2,8 +2,10 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Menu, X } from "lucide-react"
 import { useState } from "react"
 
+import { SiteFooter } from "@/components/layout/site-footer"
 import { ToastProvider } from "@/components/shared/toast-provider"
 import { apiClient } from "@/lib/api/client"
 import { fa } from "@/lib/i18n/fa"
@@ -56,97 +58,104 @@ export function AppShell({ children }: AppShellProps) {
       // Clear local session even if the server call fails.
     }
     clearSession()
+    closeMobileMenu()
     router.push("/")
   }
 
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-background text-foreground">
-      <a
-        href="#main-content"
-        className="sr-only absolute start-4 top-4 z-50 rounded-md bg-card px-3 py-2 text-sm text-foreground focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-primary"
-      >
-        {fa.app.skipToContent}
-      </a>
-      <header className="border-b border-primary/15 bg-gradient-to-b from-highlight/80 via-card to-card shadow-sm shadow-primary/5">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
-          <Link className="text-xl font-bold brand-gradient-text" href="/">
-            {fa.app.name}
-          </Link>
-          <button
-            aria-controls="mobile-nav"
-            aria-expanded={isMobileMenuOpen}
-            aria-label={fa.app.toggleMenu}
-            className="rounded-lg border border-primary/20 bg-card px-3 py-2 text-sm text-primary shadow-sm transition-colors hover:bg-highlight md:hidden"
-            onClick={() => setIsMobileMenuOpen((current) => !current)}
-            type="button"
-          >
-            {fa.app.menu}
-          </button>
-          <nav className="hidden items-center gap-2 md:flex">
-            {publicNav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors",
-                  "hover:bg-highlight hover:text-primary"
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
-            {isAuthenticated ? (
-              <button
-                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
-                onClick={() => void handleLogout()}
-                type="button"
-              >
-                {fa.nav.signOut}
-              </button>
-            ) : null}
-          </nav>
-        </div>
-        <nav
-          id="mobile-nav"
-          className={`${isMobileMenuOpen ? "block" : "hidden"} border-t border-primary/10 bg-card/95 px-6 py-3 md:hidden`}
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        <a
+          href="#main-content"
+          className="sr-only absolute start-4 top-4 z-50 rounded-md bg-card px-3 py-2 text-sm text-foreground focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-primary"
         >
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-2">
-            {publicNav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
-                onClick={closeMobileMenu}
-              >
-                {item.label}
-              </Link>
-            ))}
-            {isAuthenticated ? (
-              <button
-                className="rounded-lg px-3 py-2 text-start text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
-                onClick={() => {
-                  void handleLogout()
-                  closeMobileMenu()
-                }}
-                type="button"
-              >
-                {fa.nav.signOut}
-              </button>
-            ) : null}
+          {fa.app.skipToContent}
+        </a>
+
+        <header className="sticky top-0 z-40 border-b border-primary/15 bg-card/95 shadow-sm shadow-primary/5 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+            <Link className="text-xl font-bold brand-gradient-text" href="/">
+              {fa.app.name}
+            </Link>
+
+            <nav className="hidden items-center gap-1 lg:flex">
+              {publicNav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors",
+                    "hover:bg-highlight hover:text-primary"
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+              {isAuthenticated ? (
+                <button
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
+                  onClick={() => void handleLogout()}
+                  type="button"
+                >
+                  {fa.nav.signOut}
+                </button>
+              ) : null}
+            </nav>
+
+            <button
+              aria-controls="mobile-nav"
+              aria-expanded={isMobileMenuOpen}
+              aria-label={fa.app.toggleMenu}
+              className="inline-flex size-10 items-center justify-center rounded-lg border border-primary/20 bg-card text-primary shadow-sm transition-colors hover:bg-highlight lg:hidden"
+              onClick={() => setIsMobileMenuOpen((current) => !current)}
+              type="button"
+            >
+              {isMobileMenuOpen ? (
+                <X aria-hidden="true" className="size-5" />
+              ) : (
+                <Menu aria-hidden="true" className="size-5" />
+              )}
+            </button>
           </div>
-        </nav>
-      </header>
 
-      <main id="main-content" className="mx-auto flex w-full max-w-6xl flex-1 px-6 py-8">
-        {children}
-      </main>
+          {isMobileMenuOpen ? (
+            <nav
+              className="border-t border-primary/10 bg-card px-4 py-4 lg:hidden"
+              id="mobile-nav"
+            >
+              <div className="mx-auto flex w-full max-w-6xl flex-col gap-1">
+                {publicNav.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="rounded-lg px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
+                    onClick={closeMobileMenu}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                {isAuthenticated ? (
+                  <button
+                    className="rounded-lg px-3 py-3 text-start text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
+                    onClick={() => void handleLogout()}
+                    type="button"
+                  >
+                    {fa.nav.signOut}
+                  </button>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
+        </header>
 
-      <footer className="border-t border-primary/15 bg-gradient-to-t from-highlight/40 to-card">
-        <div className="mx-auto w-full max-w-6xl px-6 py-5 text-sm text-muted-foreground">
-          {fa.app.footer}
-        </div>
-      </footer>
+        <main
+          id="main-content"
+          className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8"
+        >
+          {children}
+        </main>
+
+        <SiteFooter />
       </div>
     </ToastProvider>
   )
