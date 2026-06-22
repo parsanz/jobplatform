@@ -1,5 +1,5 @@
 # generated: 2026-05-30
-# last_updated: 2026-06-10
+# last_updated: 2026-06-21
 # project: jobplatform
 # project_key: NOKEY
 # tracking_system: file-system
@@ -37,7 +37,7 @@
 # SPRINT DELIVERY ORDER (from epics.md): 1 → 2 → 6 → 3 → 4 → 5 → 7
 
 generated: 2026-05-30
-last_updated: 2026-06-10
+last_updated: 2026-06-21
 project: jobplatform
 project_key: NOKEY
 tracking_system: file-system
@@ -70,18 +70,18 @@ development_status:
   6-5-employer-route-guards: done
   epic-6-retrospective: done
 
-  epic-3: backlog
-  3-1-job-list-pagination-api: backlog
-  3-2-job-search-filters-api: backlog
-  3-3-job-detail-api: backlog
-  3-4-public-jobs-browse-detail-ui: backlog
+  epic-3: done
+  3-1-job-list-pagination-api: done
+  3-2-job-search-filters-api: done
+  3-3-job-detail-api: done
+  3-4-public-jobs-browse-detail-ui: done
   epic-3-retrospective: optional
 
-  epic-4: backlog
-  4-1-job-seeker-profile-api-ui: backlog
-  4-2-profileskills-management: backlog
-  4-3-resume-upload-download: backlog
-  4-4-seeker-route-guards-navigation: backlog
+  epic-4: done
+  4-1-job-seeker-profile-api-ui: done
+  4-2-profileskills-management: done
+  4-3-resume-upload-download: done
+  4-4-seeker-route-guards-navigation: done
   epic-4-retrospective: optional
 
   epic-5: backlog

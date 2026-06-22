@@ -1,7 +1,75 @@
 from rest_framework import serializers
 
+from companies.models import Company
 from jobs.models import EmploymentType, Job, JobStatus
 from skills.models import Skill
+
+
+class CompanySummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Company
+        fields = ["id", "name", "description", "website", "location"]
+        read_only_fields = fields
+
+
+class PublicJobCardSerializer(serializers.ModelSerializer):
+    company_name = serializers.CharField(source="company.name", read_only=True)
+    skills = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Job
+        fields = [
+            "id",
+            "title",
+            "company_name",
+            "location",
+            "employment_type",
+            "published_at",
+            "skills",
+        ]
+        read_only_fields = fields
+
+    def get_skills(self, obj: Job) -> list[dict]:
+        return [
+            {
+                "id": str(job_skill.skill_id),
+                "name_en": job_skill.skill.name_en,
+                "name_fa": job_skill.skill.name_fa,
+                "slug": job_skill.skill.slug,
+            }
+            for job_skill in obj.job_skills.all()[:3]
+        ]
+
+
+class PublicJobDetailSerializer(serializers.ModelSerializer):
+    company = CompanySummarySerializer(read_only=True)
+    skills = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Job
+        fields = [
+            "id",
+            "title",
+            "description_md",
+            "location",
+            "employment_type",
+            "status",
+            "published_at",
+            "company",
+            "skills",
+        ]
+        read_only_fields = fields
+
+    def get_skills(self, obj: Job) -> list[dict]:
+        return [
+            {
+                "id": str(job_skill.skill_id),
+                "name_en": job_skill.skill.name_en,
+                "name_fa": job_skill.skill.name_fa,
+                "slug": job_skill.skill.slug,
+            }
+            for job_skill in obj.job_skills.select_related("skill")
+        ]
 
 
 class JobSkillSummarySerializer(serializers.Serializer):

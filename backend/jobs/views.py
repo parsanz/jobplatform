@@ -1,7 +1,9 @@
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.generics import ListAPIView
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -13,7 +15,67 @@ from jobs.serializers import (
     JobListSerializer,
     JobSerializer,
     JobUpdateSerializer,
+    PublicJobCardSerializer,
+    PublicJobDetailSerializer,
 )
+from jobs.services import get_public_jobs_queryset
+
+
+class JobPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class PublicJobListView(ListAPIView):
+    serializer_class = PublicJobCardSerializer
+    permission_classes = [AllowAny]
+    pagination_class = JobPagination
+
+    @extend_schema(
+        tags=["Jobs"],
+        summary="List open jobs",
+        parameters=[
+            OpenApiParameter(name="q", type=str, description="Search title and description"),
+            OpenApiParameter(name="location", type=str, description="Filter by location"),
+            OpenApiParameter(name="skill_id", type=str, description="Filter by skill UUID"),
+            OpenApiParameter(name="page", type=int, description="Page number"),
+            OpenApiParameter(name="page_size", type=int, description="Results per page (max 100)"),
+        ],
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    def get_queryset(self):
+        return get_public_jobs_queryset(
+            q=self.request.query_params.get("q"),
+            location=self.request.query_params.get("location"),
+            skill_id=self.request.query_params.get("skill_id"),
+        )
+
+
+class PublicJobDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Jobs"],
+        summary="Get job detail",
+        responses={
+            200: PublicJobDetailSerializer,
+            404: OpenApiResponse(description="Job not found"),
+        },
+    )
+    def get(self, request, job_id):
+        try:
+            job = (
+                Job.objects.select_related("company")
+                .prefetch_related("job_skills__skill")
+                .get(id=job_id)
+            )
+        except Job.DoesNotExist:
+            raise NotFound("Job not found.") from None
+
+        return Response(PublicJobDetailSerializer(job).data)
 
 
 class MeJobListCreateView(APIView):

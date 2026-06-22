@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from companies.models import Company
@@ -68,3 +69,33 @@ def update_job(
                 ignore_conflicts=True,
             )
     return job
+
+
+def get_public_jobs_queryset(
+    *,
+    q: str | None = None,
+    location: str | None = None,
+    skill_id: str | None = None,
+) -> QuerySet[Job]:
+    queryset = (
+        Job.objects.filter(status=JobStatus.OPEN)
+        .select_related("company")
+        .prefetch_related("job_skills__skill")
+    )
+
+    if q:
+        normalized = q.strip()
+        if normalized:
+            queryset = queryset.filter(
+                Q(title__icontains=normalized) | Q(description_md__icontains=normalized)
+            )
+
+    if location:
+        normalized = location.strip()
+        if normalized:
+            queryset = queryset.filter(location__icontains=normalized)
+
+    if skill_id:
+        queryset = queryset.filter(job_skills__skill_id=skill_id)
+
+    return queryset.distinct().order_by("-published_at", "-created_at")

@@ -166,6 +166,8 @@ SPECTACULAR_SETTINGS = {
         {"name": "Skills", "description": "Predefined skill catalog (FR-9)"},
         {"name": "Auth", "description": "JWT login, register, and session"},
         {"name": "Employer", "description": "Employer company and job management"},
+        {"name": "Seeker", "description": "Job seeker profile, skills, and resume"},
+        {"name": "Jobs", "description": "Public job discovery"},
     ],
 }
 

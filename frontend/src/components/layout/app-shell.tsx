@@ -23,6 +23,7 @@ const guestNav = [
 
 const seekerNav = [
   { href: "/jobs", label: fa.nav.jobs },
+  { href: "/seeker/applications", label: fa.nav.myApplications },
   { href: "/seeker/profile", label: fa.nav.profile },
 ]
 

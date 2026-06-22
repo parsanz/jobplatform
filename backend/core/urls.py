@@ -8,6 +8,7 @@ urlpatterns = [
     path("", include("skills.urls")),
     path("", include("accounts.urls")),
     path("", include("companies.urls")),
+    path("", include("profiles.urls")),
     path("", include("jobs.urls")),
     path(
         "validation-probe/",

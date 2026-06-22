@@ -11,7 +11,7 @@ const vazirmatn = Vazirmatn({
 });
 
 export const metadata: Metadata = {
-  title: fa.app.name,
+  title: `${fa.app.nameLatin} | ${fa.app.name}`,
   description: fa.app.description,
 };
 
