@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { useRegisterSeekerMutation } from "@/lib/api/hooks/auth/register-seeker"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
 import {
   seekerRegisterSchema,
@@ -19,19 +20,6 @@ import { useAuthStore } from "@/stores/auth-store"
 
 import type { AxiosError } from "axios"
 
-type SeekerRegisterResponse = {
-  access: string
-  refresh: string
-  user: {
-    id: string
-    email: string
-    role: "job_seeker" | "employer"
-  }
-  profile: {
-    full_name: string
-  }
-}
-
 type RegisterSeekerFormProps = {
   onSuccess: () => void
   hideHeader?: boolean
@@ -39,6 +27,7 @@ type RegisterSeekerFormProps = {
 
 export function RegisterSeekerForm({ onSuccess, hideHeader = false }: RegisterSeekerFormProps) {
   const setSession = useAuthStore((state) => state.setSession)
+  const registerMutation = useRegisterSeekerMutation()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     register,
@@ -59,14 +48,8 @@ export function RegisterSeekerForm({ onSuccess, hideHeader = false }: RegisterSe
     setSubmitError(null)
 
     try {
-      const response = await apiClient.post<SeekerRegisterResponse>(
-        "/auth/register/seeker/",
-        values
-      )
-      setSession(
-        { access: response.data.access, refresh: response.data.refresh },
-        response.data.user
-      )
+      const data = await registerMutation.mutateAsync(values)
+      setSession({ access: data.access, refresh: data.refresh }, data.user)
       onSuccess()
     } catch (error) {
       const axiosError = error as AxiosError
@@ -177,8 +160,8 @@ export function RegisterSeekerForm({ onSuccess, hideHeader = false }: RegisterSe
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-            {isSubmitting ? fa.auth.creatingAccount : fa.auth.createAccount}
+          <Button className="w-full" disabled={isSubmitting || registerMutation.isPending} size="lg" type="submit">
+            {isSubmitting || registerMutation.isPending ? fa.auth.creatingAccount : fa.auth.createAccount}
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">

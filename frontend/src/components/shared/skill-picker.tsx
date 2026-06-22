@@ -1,23 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient } from "@/lib/api/client"
+import { useSkillsList } from "@/lib/api/hooks/skills/list"
 import { fa } from "@/lib/i18n/fa"
 import { cn } from "@/lib/utils"
-
-type Skill = {
-  id: string
-  name_en: string
-  name_fa: string
-  slug: string
-}
-
-type SkillsResponse = {
-  results: Skill[]
-}
 
 type SkillPickerProps = {
   value: string[]
@@ -26,39 +15,9 @@ type SkillPickerProps = {
 }
 
 export function SkillPicker({ value, onChange, error }: SkillPickerProps) {
-  const [skills, setSkills] = useState<Skill[]>([])
   const [query, setQuery] = useState("")
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadSkills() {
-      try {
-        const response = await apiClient.get<SkillsResponse>("/skills/", {
-          params: { page_size: 100 },
-        })
-        if (isMounted) {
-          setSkills(response.data.results)
-        }
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.jobEditor.skillsLoadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadSkills()
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
+  const { data, isLoading, isError } = useSkillsList({ page_size: 100 })
+  const skills = useMemo(() => data?.results ?? [], [data?.results])
 
   const filteredSkills = useMemo(() => {
     const normalized = query.trim().toLowerCase()
@@ -67,8 +26,8 @@ export function SkillPicker({ value, onChange, error }: SkillPickerProps) {
     }
     return skills.filter(
       (skill) =>
-        skill.name_fa.toLowerCase().includes(normalized) ||
         skill.name_en.toLowerCase().includes(normalized) ||
+        skill.name_fa.includes(query.trim()) ||
         skill.slug.toLowerCase().includes(normalized)
     )
   }, [query, skills])
@@ -88,71 +47,68 @@ export function SkillPicker({ value, onChange, error }: SkillPickerProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="skill-search">{fa.jobEditor.skillsLabel}</Label>
-        <Input
-          aria-controls="skill-picker-list"
-          id="skill-search"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={fa.jobEditor.skillsSearchPlaceholder}
-          value={query}
-        />
-      </div>
+      <Label>{fa.jobEditor.skillsLabel}</Label>
 
       {selectedSkills.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {selectedSkills.map((skill) => (
             <button
-              className="rounded-full border border-primary/25 bg-highlight px-3 py-1 text-sm text-primary"
               key={skill.id}
-              onClick={() => toggleSkill(skill.id)}
+              className="rounded-full bg-highlight px-3 py-1 text-xs font-medium text-primary"
               type="button"
+              onClick={() => toggleSkill(skill.id)}
             >
-              {skill.name_fa}
+              {skill.name_fa} ×
             </button>
           ))}
         </div>
       ) : null}
 
-      {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">{fa.jobEditor.skillsLoading}</p>
-      ) : (
-        <div
-          className="max-h-56 overflow-y-auto rounded-xl border border-primary/15 bg-card p-2"
-          id="skill-picker-list"
-        >
-          {filteredSkills.length === 0 ? (
-            <p className="px-2 py-3 text-sm text-muted-foreground">{fa.jobEditor.skillsEmpty}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {filteredSkills.map((skill) => {
-                const isSelected = value.includes(skill.id)
-                return (
-                  <li key={skill.id}>
-                    <button
-                      aria-pressed={isSelected}
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-sm transition-colors",
-                        isSelected
-                          ? "bg-primary/10 text-primary"
-                          : "hover:bg-highlight text-foreground"
-                      )}
-                      onClick={() => toggleSkill(skill.id)}
-                      type="button"
-                    >
-                      <span>{skill.name_fa}</span>
-                      <span className="text-xs text-muted-foreground" dir="ltr">
-                        {skill.name_en}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      <Input
+        placeholder={fa.jobEditor.skillsSearchPlaceholder}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+
+      <div
+        className={cn(
+          "max-h-56 overflow-y-auto rounded-lg border border-input",
+          error && "border-destructive"
+        )}
+      >
+        {isLoading ? (
+          <p className="p-4 text-sm text-muted-foreground">{fa.jobEditor.skillsLoading}</p>
+        ) : null}
+        {isError ? (
+          <p className="p-4 text-sm text-destructive">{fa.jobEditor.skillsLoadFailed}</p>
+        ) : null}
+        {!isLoading && !isError && filteredSkills.length === 0 ? (
+          <p className="p-4 text-sm text-muted-foreground">{fa.jobEditor.skillsEmpty}</p>
+        ) : null}
+        {!isLoading && !isError
+          ? filteredSkills.map((skill) => {
+              const isSelected = value.includes(skill.id)
+              return (
+                <label
+                  key={skill.id}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0",
+                    isSelected && "bg-highlight/40"
+                  )}
+                >
+                  <input
+                    checked={isSelected}
+                    className="size-4 accent-primary"
+                    type="checkbox"
+                    onChange={() => toggleSkill(skill.id)}
+                  />
+                  <span>{skill.name_fa}</span>
+                  <span className="text-muted-foreground">{skill.name_en}</span>
+                </label>
+              )
+            })
+          : null}
+      </div>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>

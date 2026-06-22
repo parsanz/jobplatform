@@ -9,21 +9,18 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { useMeCompanyQuery, useUpdateMeCompanyMutation } from "@/lib/api/hooks/me/company"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
-import {
-  companyProfileSchema,
-  type CompanyProfile,
-  type CompanyProfileValues,
-} from "@/lib/validations/company-profile"
+import { companyProfileSchema, type CompanyProfileValues } from "@/lib/validations/company-profile"
 
 import type { AxiosError } from "axios"
 
 export function CompanyProfileForm() {
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaved, setIsSaved] = useState(false)
+  const { data: company, isLoading, isError, refetch } = useMeCompanyQuery()
+  const updateCompanyMutation = useUpdateMeCompanyMutation()
   const {
     register,
     handleSubmit,
@@ -41,48 +38,24 @@ export function CompanyProfileForm() {
   })
 
   useEffect(() => {
-    let isMounted = true
-
-    async function loadCompany() {
-      setLoadError(null)
-      setIsLoading(true)
-
-      try {
-        const response = await apiClient.get<CompanyProfile>("/me/company/")
-        if (!isMounted) {
-          return
-        }
-        reset({
-          name: response.data.name,
-          description: response.data.description,
-          website: response.data.website,
-          location: response.data.location,
-        })
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.employerCompany.loadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
+    if (!company) {
+      return
     }
-
-    void loadCompany()
-
-    return () => {
-      isMounted = false
-    }
-  }, [reset])
+    reset({
+      name: company.name,
+      description: company.description,
+      website: company.website,
+      location: company.location,
+    })
+  }, [company, reset])
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
     setIsSaved(false)
 
     try {
-      const response = await apiClient.patch<CompanyProfile>("/me/company/", values)
-      reset(response.data)
+      const data = await updateCompanyMutation.mutateAsync(values)
+      reset(data)
       setIsSaved(true)
     } catch (error) {
       const axiosError = error as AxiosError
@@ -114,11 +87,11 @@ export function CompanyProfileForm() {
     )
   }
 
-  if (loadError) {
+  if (isError) {
     return (
       <ErrorState
-        description={loadError}
-        onRetry={() => window.location.reload()}
+        description={fa.employerCompany.loadFailed}
+        onRetry={() => void refetch()}
         title={fa.states.errorTitle}
       />
     )
@@ -180,8 +153,15 @@ export function CompanyProfileForm() {
           ) : null}
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting || !isDirty} size="lg" type="submit">
-            {isSubmitting ? fa.employerCompany.saving : fa.employerCompany.save}
+          <Button
+            className="w-full"
+            disabled={isSubmitting || updateCompanyMutation.isPending || !isDirty}
+            size="lg"
+            type="submit"
+          >
+            {isSubmitting || updateCompanyMutation.isPending
+              ? fa.employerCompany.saving
+              : fa.employerCompany.save}
           </Button>
         </form>
       </CardContent>

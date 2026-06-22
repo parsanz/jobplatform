@@ -1,50 +1,18 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
 import { Briefcase, ChevronLeft } from "lucide-react"
 
 import { ApplicationStatusBadge } from "@/components/applications/application-status-badge"
 import { PageHero } from "@/components/layout/page-hero"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ErrorState } from "@/components/shared/error-state"
-import { apiClient } from "@/lib/api/client"
+import { useMeApplicationsQuery } from "@/lib/api/hooks/me/applications"
 import { fa } from "@/lib/i18n/fa"
 import type { ApplicationSummary } from "@/lib/validations/applications"
 
 export default function SeekerApplicationsPage() {
-  const [applications, setApplications] = useState<ApplicationSummary[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadApplications() {
-      setIsLoading(true)
-      setLoadError(null)
-      try {
-        const response = await apiClient.get<ApplicationSummary[]>("/me/applications/")
-        if (isMounted) {
-          setApplications(response.data)
-        }
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.seekerApplications.loadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadApplications()
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
+  const { data: applications = [], isLoading, isError, refetch } = useMeApplicationsQuery()
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,15 +28,15 @@ export default function SeekerApplicationsPage() {
         </section>
       ) : null}
 
-      {!isLoading && loadError ? (
+      {!isLoading && isError ? (
         <ErrorState
-          description={loadError}
-          onRetry={() => window.location.reload()}
+          description={fa.seekerApplications.loadFailed}
+          onRetry={() => void refetch()}
           title={fa.states.errorTitle}
         />
       ) : null}
 
-      {!isLoading && !loadError && applications.length === 0 ? (
+      {!isLoading && !isError && applications.length === 0 ? (
         <EmptyState
           ctaLabel={fa.seekerApplications.emptyCta}
           description={fa.seekerApplications.emptyDescription}
@@ -80,9 +48,9 @@ export default function SeekerApplicationsPage() {
         />
       ) : null}
 
-      {!isLoading && !loadError && applications.length > 0 ? (
+      {!isLoading && !isError && applications.length > 0 ? (
         <section className="flex flex-col gap-3">
-          {applications.map((application) => (
+          {(applications as ApplicationSummary[]).map((application) => (
             <Link
               key={application.id}
               className="surface-card flex flex-col gap-3 p-5 transition-shadow hover:shadow-lg hover:shadow-primary/10 sm:flex-row sm:items-center sm:justify-between"

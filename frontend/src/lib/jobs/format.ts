@@ -19,3 +19,26 @@ export function formatPublishedDate(value: string | null): string | null {
     day: "numeric",
   }).format(new Date(value))
 }
+
+export function formatRelativePublishedDate(value: string | null): string | null {
+  if (!value) {
+    return null
+  }
+
+  const publishedAt = new Date(value)
+  const now = new Date()
+  const diffMs = now.getTime() - publishedAt.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+
+  if (diffDays <= 0) {
+    return fa.jobs.publishedToday
+  }
+  if (diffDays === 1) {
+    return fa.jobs.publishedYesterday
+  }
+  if (diffDays < 7) {
+    return fa.jobs.publishedDaysAgo(diffDays)
+  }
+
+  return formatPublishedDate(value)
+}

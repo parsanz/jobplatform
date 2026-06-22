@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { useRegisterEmployerMutation } from "@/lib/api/hooks/auth/register-employer"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
 import {
   employerRegisterSchema,
@@ -19,19 +20,6 @@ import { useAuthStore } from "@/stores/auth-store"
 
 import type { AxiosError } from "axios"
 
-type EmployerRegisterResponse = {
-  access: string
-  refresh: string
-  user: {
-    id: string
-    email: string
-    role: "job_seeker" | "employer"
-  }
-  company: {
-    name: string
-  }
-}
-
 type RegisterEmployerFormProps = {
   onSuccess: () => void
   hideHeader?: boolean
@@ -39,6 +27,7 @@ type RegisterEmployerFormProps = {
 
 export function RegisterEmployerForm({ onSuccess, hideHeader = false }: RegisterEmployerFormProps) {
   const setSession = useAuthStore((state) => state.setSession)
+  const registerMutation = useRegisterEmployerMutation()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     register,
@@ -59,14 +48,8 @@ export function RegisterEmployerForm({ onSuccess, hideHeader = false }: Register
     setSubmitError(null)
 
     try {
-      const response = await apiClient.post<EmployerRegisterResponse>(
-        "/auth/register/employer/",
-        values
-      )
-      setSession(
-        { access: response.data.access, refresh: response.data.refresh },
-        response.data.user
-      )
+      const data = await registerMutation.mutateAsync(values)
+      setSession({ access: data.access, refresh: data.refresh }, data.user)
       onSuccess()
     } catch (error) {
       const axiosError = error as AxiosError
@@ -177,8 +160,8 @@ export function RegisterEmployerForm({ onSuccess, hideHeader = false }: Register
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-            {isSubmitting ? fa.employerRegister.creatingAccount : fa.employerRegister.createAccount}
+          <Button className="w-full" disabled={isSubmitting || registerMutation.isPending} size="lg" type="submit">
+            {isSubmitting || registerMutation.isPending ? fa.employerRegister.creatingAccount : fa.employerRegister.createAccount}
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">

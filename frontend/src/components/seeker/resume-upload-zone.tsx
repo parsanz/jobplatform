@@ -5,9 +5,13 @@ import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { apiClient, isApiErrorResponse } from "@/lib/api/client"
+import { isApiErrorResponse } from "@/lib/api/client"
+import {
+  useDownloadMeResumeMutation,
+  useUploadMeResumeMutation,
+} from "@/lib/api/hooks/me/resume"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
-import type { ResumeSummary, SeekerProfile } from "@/lib/validations/seeker-profile"
+import type { ResumeSummary } from "@/lib/validations/seeker-profile"
 
 import type { AxiosError } from "axios"
 
@@ -15,12 +19,12 @@ const MAX_SIZE_BYTES = 5_242_880
 
 type ResumeUploadZoneProps = {
   resume: ResumeSummary | null
-  onUploaded: (profile: SeekerProfile) => void
 }
 
-export function ResumeUploadZone({ resume, onUploaded }: ResumeUploadZoneProps) {
+export function ResumeUploadZone({ resume }: ResumeUploadZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [isUploading, setIsUploading] = useState(false)
+  const uploadMutation = useUploadMeResumeMutation()
+  const downloadMutation = useDownloadMeResumeMutation()
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
@@ -46,11 +50,9 @@ export function ResumeUploadZone({ resume, onUploaded }: ResumeUploadZoneProps) 
 
     const formData = new FormData()
     formData.append("file", file)
-    setIsUploading(true)
 
     try {
-      const response = await apiClient.post<SeekerProfile>("/me/resume/", formData)
-      onUploaded(response.data)
+      await uploadMutation.mutateAsync(formData)
       setSuccessMessage(fa.seekerProfile.resumeUploadSuccess)
     } catch (uploadError) {
       const axiosError = uploadError as AxiosError
@@ -61,18 +63,14 @@ export function ResumeUploadZone({ resume, onUploaded }: ResumeUploadZoneProps) 
       } else {
         setError(fa.seekerProfile.resumeUploadFailed)
       }
-    } finally {
-      setIsUploading(false)
     }
   }
 
   const handleDownload = async () => {
     setError(null)
     try {
-      const response = await apiClient.get<Blob>("/me/resume/download/", {
-        responseType: "blob",
-      })
-      const url = window.URL.createObjectURL(response.data)
+      const blob = await downloadMutation.mutateAsync()
+      const url = window.URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = url
       link.download = resume?.original_filename ?? "resume.pdf"
@@ -104,12 +102,14 @@ export function ResumeUploadZone({ resume, onUploaded }: ResumeUploadZoneProps) 
           />
           <Button
             className="mt-4"
-            disabled={isUploading}
+            disabled={uploadMutation.isPending}
             onClick={() => inputRef.current?.click()}
             type="button"
           >
             <Upload aria-hidden="true" className="size-4" />
-            {isUploading ? fa.seekerProfile.resumeUploading : fa.seekerProfile.resumeChooseFile}
+            {uploadMutation.isPending
+              ? fa.seekerProfile.resumeUploading
+              : fa.seekerProfile.resumeChooseFile}
           </Button>
         </div>
 
@@ -124,7 +124,13 @@ export function ResumeUploadZone({ resume, onUploaded }: ResumeUploadZoneProps) 
                 day: "numeric",
               }).format(new Date(resume.uploaded_at))}
             </p>
-            <Button className="mt-3" onClick={() => void handleDownload()} type="button" variant="outline">
+            <Button
+              className="mt-3"
+              disabled={downloadMutation.isPending}
+              onClick={() => void handleDownload()}
+              type="button"
+              variant="outline"
+            >
               {fa.seekerProfile.resumeDownload}
             </Button>
           </div>

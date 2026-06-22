@@ -1,76 +1,21 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { use } from "react"
 
 import { ApplicationStatusBadge } from "@/components/applications/application-status-badge"
 import { ErrorState } from "@/components/shared/error-state"
 import { Button } from "@/components/ui/button"
-import { apiClient } from "@/lib/api/client"
+import { useMeApplicationQuery } from "@/lib/api/hooks/me/application"
 import { fa } from "@/lib/i18n/fa"
-import type { ApplicationDetail } from "@/lib/validations/applications"
 
 type ApplicationDetailPageProps = {
   params: Promise<{ id: string }>
 }
 
 export default function SeekerApplicationDetailPage({ params }: ApplicationDetailPageProps) {
-  const [applicationId, setApplicationId] = useState<string | null>(null)
-  const [application, setApplication] = useState<ApplicationDetail | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let isMounted = true
-
-    async function resolveParams() {
-      const resolved = await params
-      if (isMounted) {
-        setApplicationId(resolved.id)
-      }
-    }
-
-    void resolveParams()
-
-    return () => {
-      isMounted = false
-    }
-  }, [params])
-
-  useEffect(() => {
-    if (!applicationId) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadApplication() {
-      setIsLoading(true)
-      setLoadError(null)
-      try {
-        const response = await apiClient.get<ApplicationDetail>(
-          `/me/applications/${applicationId}/`
-        )
-        if (isMounted) {
-          setApplication(response.data)
-        }
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.seekerApplications.detailLoadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadApplication()
-
-    return () => {
-      isMounted = false
-    }
-  }, [applicationId])
+  const { id: applicationId } = use(params)
+  const { data: application, isLoading, isError, refetch } = useMeApplicationQuery(applicationId)
 
   if (isLoading) {
     return (
@@ -80,11 +25,11 @@ export default function SeekerApplicationDetailPage({ params }: ApplicationDetai
     )
   }
 
-  if (loadError || !application) {
+  if (isError || !application) {
     return (
       <ErrorState
-        description={loadError ?? fa.seekerApplications.detailLoadFailed}
-        onRetry={() => window.location.reload()}
+        description={fa.seekerApplications.detailLoadFailed}
+        onRetry={() => void refetch()}
         title={fa.states.errorTitle}
       />
     )

@@ -9,29 +9,21 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse } from "@/lib/api/client"
+import { useLoginMutation } from "@/lib/api/hooks/auth/login"
+import { isApiErrorResponse } from "@/lib/api/client"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
 import { loginSchema, type LoginValues } from "@/lib/validations/login"
 import { useAuthStore } from "@/stores/auth-store"
 
 import type { AxiosError } from "axios"
 
-type LoginResponse = {
-  access: string
-  refresh: string
-  user: {
-    id: string
-    email: string
-    role: "job_seeker" | "employer"
-  }
-}
-
 type LoginFormProps = {
-  onSuccess: (user: LoginResponse["user"]) => void
+  onSuccess: (user: { id: string; email: string; role: "job_seeker" | "employer" }) => void
 }
 
 export function LoginForm({ onSuccess }: LoginFormProps) {
   const setSession = useAuthStore((state) => state.setSession)
+  const loginMutation = useLoginMutation()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     register,
@@ -50,12 +42,9 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     setSubmitError(null)
 
     try {
-      const response = await apiClient.post<LoginResponse>("/auth/login/", values)
-      setSession(
-        { access: response.data.access, refresh: response.data.refresh },
-        response.data.user
-      )
-      onSuccess(response.data.user)
+      const data = await loginMutation.mutateAsync(values)
+      setSession({ access: data.access, refresh: data.refresh }, data.user)
+      onSuccess(data.user)
     } catch (error) {
       const axiosError = error as AxiosError
       const data = axiosError.response?.data
@@ -128,8 +117,8 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-            {isSubmitting ? fa.login.signingIn : fa.login.signIn}
+          <Button className="w-full" disabled={isSubmitting || loginMutation.isPending} size="lg" type="submit">
+            {isSubmitting || loginMutation.isPending ? fa.login.signingIn : fa.login.signIn}
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">

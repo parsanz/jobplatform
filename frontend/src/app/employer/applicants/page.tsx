@@ -1,7 +1,7 @@
 "use client"
 
 import { Users } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useMemo, useState } from "react"
 
 import {
   ApplicantRow,
@@ -11,71 +11,30 @@ import {
 import { PageHero } from "@/components/layout/page-hero"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ErrorState } from "@/components/shared/error-state"
-import { apiClient } from "@/lib/api/client"
+import { useMeApplicationsQuery } from "@/lib/api/hooks/me/applications"
+import { useMeJobsQuery } from "@/lib/api/hooks/me/jobs"
 import { fa } from "@/lib/i18n/fa"
-import type { EmployerJobSummary } from "@/lib/validations/employer-jobs"
 import type { EmployerApplicationSummary } from "@/lib/validations/employer-applications"
 
 export default function EmployerApplicantsPage() {
-  const [applications, setApplications] = useState<EmployerApplicationSummary[]>([])
-  const [jobs, setJobs] = useState<EmployerJobSummary[]>([])
   const [jobFilter, setJobFilter] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
-  const [isLoading, setIsLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
 
-  const loadApplications = useCallback(async () => {
-    setIsLoading(true)
-    setLoadError(null)
-    try {
-      const params = new URLSearchParams()
-      if (jobFilter) {
-        params.set("job_id", jobFilter)
-      }
-      if (statusFilter) {
-        params.set("status", statusFilter)
-      }
-      const query = params.toString()
-      const response = await apiClient.get<EmployerApplicationSummary[]>(
-        query ? `/me/applications/?${query}` : "/me/applications/"
-      )
-      setApplications(response.data)
-    } catch {
-      setLoadError(fa.employerApplicants.loadFailed)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [jobFilter, statusFilter])
+  const filters = useMemo(
+    () => ({
+      job_id: jobFilter || undefined,
+      status: statusFilter || undefined,
+    }),
+    [jobFilter, statusFilter]
+  )
 
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadJobs() {
-      try {
-        const response = await apiClient.get<EmployerJobSummary[]>("/me/jobs/")
-        if (isMounted) {
-          setJobs(response.data)
-        }
-      } catch {
-        // Jobs filter is optional; inbox still works without it.
-      }
-    }
-
-    void loadJobs()
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadApplications()
-  }, [loadApplications])
-
-  const handleStatusUpdated = (updated: EmployerApplicationSummary) => {
-    setApplications((current) =>
-      current.map((item) => (item.id === updated.id ? updated : item))
-    )
-  }
+  const {
+    data: applications = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useMeApplicationsQuery(filters)
+  const { data: jobs = [] } = useMeJobsQuery()
 
   return (
     <div className="flex flex-col gap-6">
@@ -96,15 +55,15 @@ export default function EmployerApplicantsPage() {
         </section>
       ) : null}
 
-      {!isLoading && loadError ? (
+      {!isLoading && isError ? (
         <ErrorState
-          description={loadError}
-          onRetry={() => void loadApplications()}
+          description={fa.employerApplicants.loadFailed}
+          onRetry={() => void refetch()}
           title={fa.states.errorTitle}
         />
       ) : null}
 
-      {!isLoading && !loadError && applications.length === 0 ? (
+      {!isLoading && !isError && applications.length === 0 ? (
         <EmptyState
           description={fa.employerApplicants.emptyDescription}
           Icon={Users}
@@ -112,15 +71,10 @@ export default function EmployerApplicantsPage() {
         />
       ) : null}
 
-      {!isLoading && !loadError && applications.length > 0 ? (
+      {!isLoading && !isError && applications.length > 0 ? (
         <section className="flex flex-col gap-3">
-          {applications.map((applicant) => (
-            <ApplicantRow
-              key={applicant.id}
-              applicant={applicant}
-              showJobTitle
-              onStatusUpdated={handleStatusUpdated}
-            />
+          {(applications as EmployerApplicationSummary[]).map((applicant) => (
+            <ApplicantRow key={applicant.id} applicant={applicant} showJobTitle />
           ))}
         </section>
       ) : null}

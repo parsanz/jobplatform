@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { usePasswordResetConfirmMutation } from "@/lib/api/hooks/auth/password-reset-confirm"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
 import {
   passwordResetConfirmSchema,
@@ -20,9 +21,6 @@ import {
 
 import type { AxiosError } from "axios"
 
-type PasswordResetConfirmResponse = {
-  message: string
-}
 
 type PasswordResetConfirmFormProps = {
   token: string
@@ -30,6 +28,7 @@ type PasswordResetConfirmFormProps = {
 
 export function PasswordResetConfirmForm({ token }: PasswordResetConfirmFormProps) {
   const router = useRouter()
+  const confirmMutation = usePasswordResetConfirmMutation()
   const [tokenInvalid, setTokenInvalid] = useState(false)
   const [isComplete, setIsComplete] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -51,10 +50,7 @@ export function PasswordResetConfirmForm({ token }: PasswordResetConfirmFormProp
     setSubmitError(null)
 
     try {
-      await apiClient.post<PasswordResetConfirmResponse>(
-        "/auth/password-reset/confirm/",
-        values
-      )
+      await confirmMutation.mutateAsync(values)
       setIsComplete(true)
     } catch (error) {
       const axiosError = error as AxiosError
@@ -155,8 +151,8 @@ export function PasswordResetConfirmForm({ token }: PasswordResetConfirmFormProp
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-            {isSubmitting ? fa.passwordReset.updating : fa.passwordReset.updatePassword}
+          <Button className="w-full" disabled={isSubmitting || confirmMutation.isPending} size="lg" type="submit">
+            {isSubmitting || confirmMutation.isPending ? fa.passwordReset.updating : fa.passwordReset.updatePassword}
           </Button>
         </form>
       </CardContent>

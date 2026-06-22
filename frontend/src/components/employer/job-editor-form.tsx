@@ -12,14 +12,14 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { useCreateMeJobMutation } from "@/lib/api/hooks/me/jobs"
+import { useCloseMeJobMutation, useMeJobQuery, useUpdateMeJobMutation } from "@/lib/api/hooks/me/job"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
 import {
   employmentTypes,
   jobCreateSchema,
-  type JobCreateResponse,
   type JobCreateValues,
-  type JobResponse,
 } from "@/lib/validations/job-create"
 
 import type { AxiosError } from "axios"
@@ -31,13 +31,18 @@ type JobEditorFormProps = {
 export function JobEditorForm({ jobId }: JobEditorFormProps) {
   const router = useRouter()
   const isEditMode = Boolean(jobId)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(isEditMode)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [isSaved, setIsSaved] = useState(false)
   const [jobStatus, setJobStatus] = useState<"open" | "closed">("open")
   const [closeDialogOpen, setCloseDialogOpen] = useState(false)
-  const [isClosing, setIsClosing] = useState(false)
+
+  const { data: job, isLoading, isError, refetch } = useMeJobQuery(jobId ?? "", {
+    enabled: isEditMode,
+  })
+  const createJobMutation = useCreateMeJobMutation()
+  const updateJobMutation = useUpdateMeJobMutation(jobId ?? "")
+  const closeJobMutation = useCloseMeJobMutation(jobId ?? "")
+
   const {
     register,
     control,
@@ -57,46 +62,18 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
   })
 
   useEffect(() => {
-    if (!jobId) {
+    if (!job) {
       return
     }
-
-    let isMounted = true
-
-    async function loadJob() {
-      setLoadError(null)
-      setIsLoading(true)
-
-      try {
-        const response = await apiClient.get<JobResponse>(`/me/jobs/${jobId}/`)
-        if (!isMounted) {
-          return
-        }
-        setJobStatus(response.data.status)
-        reset({
-          title: response.data.title,
-          description_md: response.data.description_md,
-          location: response.data.location,
-          employment_type: response.data.employment_type ?? "",
-          skill_ids: response.data.skills.map((skill) => skill.id),
-        })
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.jobEditor.loadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadJob()
-
-    return () => {
-      isMounted = false
-    }
-  }, [jobId, reset])
+    setJobStatus(job.status)
+    reset({
+      title: job.title,
+      description_md: job.description_md,
+      location: job.location,
+      employment_type: job.employment_type ?? "",
+      skill_ids: job.skills.map((skill) => skill.id),
+    })
+  }, [job, reset])
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
@@ -104,26 +81,20 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
 
     try {
       if (isEditMode && jobId) {
-        const response = await apiClient.patch<JobCreateResponse>(`/me/jobs/${jobId}/`, {
-          ...values,
-          employment_type: values.employment_type || undefined,
-        })
+        const data = await updateJobMutation.mutateAsync(values)
         reset({
-          title: response.data.title,
-          description_md: response.data.description_md,
-          location: response.data.location,
-          employment_type: response.data.employment_type ?? "",
-          skill_ids: response.data.skills.map((skill) => skill.id),
+          title: data.title,
+          description_md: data.description_md,
+          location: data.location,
+          employment_type: data.employment_type ?? "",
+          skill_ids: data.skills.map((skill) => skill.id),
         })
-        setJobStatus(response.data.status)
+        setJobStatus(data.status)
         setIsSaved(true)
         return
       }
 
-      await apiClient.post<JobCreateResponse>("/me/jobs/", {
-        ...values,
-        employment_type: values.employment_type || undefined,
-      })
+      await createJobMutation.mutateAsync(values)
       router.push("/employer/jobs")
     } catch (error) {
       const axiosError = error as AxiosError
@@ -150,25 +121,20 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
       return
     }
 
-    setIsClosing(true)
     setSubmitError(null)
 
     try {
-      const response = await apiClient.patch<JobResponse>(`/me/jobs/${jobId}/`, {
-        status: "closed",
-      })
-      setJobStatus(response.data.status)
+      const data = await closeJobMutation.mutateAsync({ status: "closed" })
+      setJobStatus(data.status)
       setCloseDialogOpen(false)
       setIsSaved(false)
     } catch {
       setSubmitError(fa.jobEditor.closeFailed)
       setCloseDialogOpen(false)
-    } finally {
-      setIsClosing(false)
     }
   }
 
-  if (isLoading) {
+  if (isEditMode && isLoading) {
     return (
       <Card className="overflow-hidden border-t-4 border-t-primary">
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -178,15 +144,21 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
     )
   }
 
-  if (loadError) {
+  if (isEditMode && isError) {
     return (
       <ErrorState
-        description={loadError}
-        onRetry={() => window.location.reload()}
+        description={fa.jobEditor.loadFailed}
+        onRetry={() => void refetch()}
         title={fa.states.errorTitle}
       />
     )
   }
+
+  const isMutating =
+    isSubmitting ||
+    createJobMutation.isPending ||
+    updateJobMutation.isPending ||
+    closeJobMutation.isPending
 
   return (
     <>
@@ -274,7 +246,7 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
               {isEditMode && jobStatus === "open" ? (
                 <Button
                   className="sm:flex-1"
-                  disabled={isSubmitting || isClosing}
+                  disabled={isMutating}
                   type="button"
                   variant="destructive"
                   onClick={() => setCloseDialogOpen(true)}
@@ -284,11 +256,11 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
               ) : null}
               <Button
                 className="sm:flex-1"
-                disabled={isSubmitting || isClosing || (isEditMode && !isDirty)}
+                disabled={isMutating || (isEditMode && !isDirty)}
                 size="lg"
                 type="submit"
               >
-                {isSubmitting
+                {isMutating
                   ? isEditMode
                     ? fa.jobEditor.saving
                     : fa.jobEditor.publishing
@@ -303,10 +275,12 @@ export function JobEditorForm({ jobId }: JobEditorFormProps) {
 
       <ConfirmDialog
         cancelLabel={fa.jobEditor.closeCancel}
-        confirmLabel={isClosing ? fa.jobEditor.closing : fa.jobEditor.closeConfirm}
+        confirmLabel={
+          closeJobMutation.isPending ? fa.jobEditor.closing : fa.jobEditor.closeConfirm
+        }
         description={fa.jobEditor.closeDescription}
         destructive
-        isConfirming={isClosing}
+        isConfirming={closeJobMutation.isPending}
         open={closeDialogOpen}
         title={fa.jobEditor.closeTitle}
         onConfirm={handleCloseJob}

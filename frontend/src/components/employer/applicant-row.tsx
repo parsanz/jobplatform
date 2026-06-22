@@ -12,7 +12,8 @@ import {
   isTerminalStatus,
 } from "@/lib/applications/employer-helpers"
 import { applicationStatusLabel } from "@/lib/applications/helpers"
-import { apiClient } from "@/lib/api/client"
+import { useUpdateApplicationStatusMutation } from "@/lib/api/hooks/me/application-status"
+import { useDownloadApplicationResumeMutation } from "@/lib/api/hooks/me/application-resume"
 import { fa } from "@/lib/i18n/fa"
 import { showToast } from "@/stores/toast-store"
 import type { ApplicationStatus } from "@/lib/validations/applications"
@@ -21,38 +22,35 @@ import type { EmployerApplicationSummary } from "@/lib/validations/employer-appl
 type ApplicantRowProps = {
   applicant: EmployerApplicationSummary
   showJobTitle?: boolean
-  onStatusUpdated: (updated: EmployerApplicationSummary) => void
 }
 
-export function ApplicantRow({ applicant, showJobTitle = false, onStatusUpdated }: ApplicantRowProps) {
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
+export function ApplicantRow({ applicant, showJobTitle = false }: ApplicantRowProps) {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false)
   const [pendingStatus, setPendingStatus] = useState<ApplicationStatus | null>(null)
+
+  const statusMutation = useUpdateApplicationStatusMutation()
+  const resumeMutation = useDownloadApplicationResumeMutation()
 
   const selectableStatuses = getSelectableStatuses(applicant.status)
   const skillsLabel = formatApplicantSkills(applicant.seeker.skills)
 
   const applyStatusChange = async (newStatus: ApplicationStatus) => {
-    setIsUpdating(true)
     try {
-      const response = await apiClient.patch<EmployerApplicationSummary>(
-        `/me/applications/${applicant.id}/status/`,
-        { status: newStatus }
-      )
-      onStatusUpdated(response.data)
+      await statusMutation.mutateAsync({
+        applicationId: applicant.id,
+        status: newStatus,
+      })
       showToast(fa.employerApplicants.statusUpdateSuccess)
     } catch {
       showToast(fa.employerApplicants.statusUpdateFailed, "destructive")
     } finally {
-      setIsUpdating(false)
       setPendingStatus(null)
       setRejectDialogOpen(false)
     }
   }
 
   const handleStatusSelect = (newStatus: ApplicationStatus) => {
-    if (newStatus === applicant.status || isUpdating) {
+    if (newStatus === applicant.status || statusMutation.isPending) {
       return
     }
     if (newStatus === "rejected") {
@@ -64,18 +62,13 @@ export function ApplicantRow({ applicant, showJobTitle = false, onStatusUpdated 
   }
 
   const handleViewResume = async () => {
-    setIsDownloading(true)
     try {
-      const response = await apiClient.get<Blob>(`/me/applications/${applicant.id}/resume/`, {
-        responseType: "blob",
-      })
-      const url = window.URL.createObjectURL(response.data)
+      const blob = await resumeMutation.mutateAsync(applicant.id)
+      const url = window.URL.createObjectURL(blob)
       window.open(url, "_blank", "noopener,noreferrer")
       window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000)
     } catch {
       showToast(fa.employerApplicants.resumeViewFailed, "destructive")
-    } finally {
-      setIsDownloading(false)
     }
   }
 
@@ -108,7 +101,7 @@ export function ApplicantRow({ applicant, showJobTitle = false, onStatusUpdated 
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
-            disabled={isDownloading}
+            disabled={resumeMutation.isPending}
             size="sm"
             type="button"
             variant="ghost"
@@ -126,7 +119,7 @@ export function ApplicantRow({ applicant, showJobTitle = false, onStatusUpdated 
             <select
               aria-label={fa.employerApplicants.statusAriaLabel(applicant.seeker.full_name)}
               className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              disabled={isUpdating}
+              disabled={statusMutation.isPending}
               value={applicant.status}
               onChange={(event) =>
                 handleStatusSelect(event.target.value as ApplicationStatus)
@@ -145,11 +138,13 @@ export function ApplicantRow({ applicant, showJobTitle = false, onStatusUpdated 
       <ConfirmDialog
         cancelLabel={fa.employerApplicants.rejectCancel}
         confirmLabel={
-          isUpdating ? fa.employerApplicants.rejectConfirming : fa.employerApplicants.rejectConfirm
+          statusMutation.isPending
+            ? fa.employerApplicants.rejectConfirming
+            : fa.employerApplicants.rejectConfirm
         }
         description={fa.employerApplicants.rejectDescription(applicant.seeker.full_name)}
         destructive
-        isConfirming={isUpdating}
+        isConfirming={statusMutation.isPending}
         open={rejectDialogOpen}
         title={fa.employerApplicants.rejectTitle}
         onConfirm={() => {

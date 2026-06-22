@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient } from "@/lib/api/client"
+import { usePasswordResetRequestMutation } from "@/lib/api/hooks/auth/password-reset"
 import { fa } from "@/lib/i18n/fa"
 import {
   passwordResetRequestSchema,
@@ -18,11 +18,9 @@ import {
 
 import type { AxiosError } from "axios"
 
-type PasswordResetRequestResponse = {
-  message: string
-}
 
 export function PasswordResetRequestForm() {
+  const resetMutation = usePasswordResetRequestMutation()
   const [isSent, setIsSent] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
@@ -38,7 +36,7 @@ export function PasswordResetRequestForm() {
     setSubmitError(null)
 
     try {
-      await apiClient.post<PasswordResetRequestResponse>("/auth/password-reset/", values)
+      await resetMutation.mutateAsync(values)
       setIsSent(true)
     } catch (error) {
       const axiosError = error as AxiosError
@@ -92,8 +90,8 @@ export function PasswordResetRequestForm() {
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
 
-          <Button className="w-full" disabled={isSubmitting} size="lg" type="submit">
-            {isSubmitting ? fa.passwordReset.sending : fa.passwordReset.sendLink}
+          <Button className="w-full" disabled={isSubmitting || resetMutation.isPending} size="lg" type="submit">
+            {isSubmitting || resetMutation.isPending ? fa.passwordReset.sending : fa.passwordReset.sendLink}
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">

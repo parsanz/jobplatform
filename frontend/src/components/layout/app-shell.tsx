@@ -6,8 +6,7 @@ import { Menu, X } from "lucide-react"
 import { useState } from "react"
 
 import { SiteFooter } from "@/components/layout/site-footer"
-import { ToastProvider } from "@/components/shared/toast-provider"
-import { apiClient } from "@/lib/api/client"
+import { useLogoutMutation } from "@/lib/api/hooks/auth/logout"
 import { fa } from "@/lib/i18n/fa"
 import { cn } from "@/lib/utils"
 import { useAuthHydrated, useAuthStore } from "@/stores/auth-store"
@@ -41,6 +40,7 @@ export function AppShell({ children }: AppShellProps) {
   const hasHydrated = useAuthHydrated()
   const user = useAuthStore((state) => state.user)
   const clearSession = useAuthStore((state) => state.clearSession)
+  const logoutMutation = useLogoutMutation()
   const sessionUser = hasHydrated ? user : null
   const isSeeker = sessionUser?.role === "job_seeker"
   const isEmployer = sessionUser?.role === "employer"
@@ -53,7 +53,7 @@ export function AppShell({ children }: AppShellProps) {
 
   const handleLogout = async () => {
     try {
-      await apiClient.post("/auth/logout/")
+      await logoutMutation.mutateAsync()
     } catch {
       // Clear local session even if the server call fails.
     }
@@ -63,8 +63,7 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <ToastProvider>
-      <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
         <a
           href="#main-content"
           className="sr-only absolute start-4 top-4 z-50 rounded-md bg-card px-3 py-2 text-sm text-foreground focus:not-sr-only focus:outline-none focus:ring-2 focus:ring-primary"
@@ -150,13 +149,12 @@ export function AppShell({ children }: AppShellProps) {
 
         <main
           id="main-content"
-          className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8"
+          className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8"
         >
           {children}
         </main>
 
         <SiteFooter />
       </div>
-    </ToastProvider>
   )
 }

@@ -1,26 +1,16 @@
-import Link from "next/link"
 import { Suspense } from "react"
 
-import { JobsBrowse } from "@/components/jobs/jobs-browse"
-import { PageHero } from "@/components/layout/page-hero"
-import { Button } from "@/components/ui/button"
+import { JobsSplitBrowse } from "@/components/jobs/jobs-split-browse"
 import { fa } from "@/lib/i18n/fa"
 
 export default function Home() {
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <PageHero
-        badge={fa.home.badge}
-        description={fa.home.subtitle}
-        gradientTitle
-        title={fa.home.title}
-      />
-
-      <div className="flex justify-end">
-        <Button asChild variant="outline">
-          <Link href="/jobs">{fa.home.emptyCta}</Link>
-        </Button>
-      </div>
+    <div className="flex flex-1 flex-col gap-4">
+      <header className="space-y-1">
+        <p className="text-sm font-medium text-primary">{fa.home.badge}</p>
+        <h1 className="text-2xl font-bold text-primary sm:text-3xl">{fa.home.title}</h1>
+        <p className="text-sm text-muted-foreground">{fa.home.subtitle}</p>
+      </header>
 
       <Suspense
         fallback={
@@ -29,7 +19,7 @@ export default function Home() {
           </section>
         }
       >
-        <JobsBrowse compact />
+        <JobsSplitBrowse />
       </Suspense>
     </div>
   )

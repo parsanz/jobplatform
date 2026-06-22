@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Briefcase } from "lucide-react"
 
@@ -10,9 +10,9 @@ import { JobCardSkeleton } from "@/components/jobs/job-skeleton"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ErrorState } from "@/components/shared/error-state"
 import { Pagination } from "@/components/shared/pagination"
-import { apiClient } from "@/lib/api/client"
+import { useJobsList } from "@/lib/api/hooks/jobs/list"
 import { fa } from "@/lib/i18n/fa"
-import type { JobBrowseFilters, PaginatedJobsResponse } from "@/lib/validations/public-jobs"
+import type { JobBrowseFilters } from "@/lib/validations/public-jobs"
 
 const PAGE_SIZE = 20
 
@@ -56,9 +56,15 @@ export function JobsBrowse({ compact = false }: JobsBrowseProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const filters = useMemo(() => parseFilters(searchParams), [searchParams])
-  const [data, setData] = useState<PaginatedJobsResponse | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const listParams = useMemo(
+    () => ({
+      ...filters,
+      page_size: compact ? 6 : PAGE_SIZE,
+    }),
+    [compact, filters]
+  )
+
+  const { data, isLoading, isError, refetch } = useJobsList(listParams)
 
   const updateFilters = useCallback(
     (nextFilters: JobBrowseFilters) => {
@@ -66,44 +72,6 @@ export function JobsBrowse({ compact = false }: JobsBrowseProps) {
     },
     [pathname, router]
   )
-
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadJobs() {
-      setIsLoading(true)
-      setLoadError(null)
-
-      try {
-        const response = await apiClient.get<PaginatedJobsResponse>("/jobs/", {
-          params: {
-            q: filters.q,
-            location: filters.location,
-            skill_id: filters.skill_id,
-            page: filters.page ?? 1,
-            page_size: compact ? 6 : PAGE_SIZE,
-          },
-        })
-        if (isMounted) {
-          setData(response.data)
-        }
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.jobs.loadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadJobs()
-
-    return () => {
-      isMounted = false
-    }
-  }, [compact, filters.location, filters.page, filters.q, filters.skill_id])
 
   const totalPages = data ? Math.max(1, Math.ceil(data.count / (compact ? 6 : PAGE_SIZE))) : 1
   const results = data?.results ?? []
@@ -120,15 +88,15 @@ export function JobsBrowse({ compact = false }: JobsBrowseProps) {
         </section>
       ) : null}
 
-      {!isLoading && loadError ? (
+      {!isLoading && isError ? (
         <ErrorState
-          description={loadError}
-          onRetry={() => router.refresh()}
+          description={fa.jobs.loadFailed}
+          onRetry={() => void refetch()}
           title={fa.states.errorTitle}
         />
       ) : null}
 
-      {!isLoading && !loadError && results.length === 0 ? (
+      {!isLoading && !isError && results.length === 0 ? (
         <EmptyState
           description={fa.jobs.emptyDescription}
           Icon={Briefcase}
@@ -136,7 +104,7 @@ export function JobsBrowse({ compact = false }: JobsBrowseProps) {
         />
       ) : null}
 
-      {!isLoading && !loadError && results.length > 0 ? (
+      {!isLoading && !isError && results.length > 0 ? (
         <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {results.map((job) => (

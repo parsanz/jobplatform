@@ -11,27 +11,24 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { apiClient, isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
+import { useMeProfileQuery, useUpdateMeProfileMutation } from "@/lib/api/hooks/me/profile"
+import { useUpdateMeProfileSkillsMutation } from "@/lib/api/hooks/me/profile-skills"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
-import {
-  seekerProfileSchema,
-  type SeekerProfile,
-  type SeekerProfileValues,
-} from "@/lib/validations/seeker-profile"
+import { seekerProfileSchema, type SeekerProfileValues } from "@/lib/validations/seeker-profile"
 
 import type { AxiosError } from "axios"
 
 export function SeekerProfileForm() {
-  const [profile, setProfile] = useState<SeekerProfile | null>(null)
   const [skillIds, setSkillIds] = useState<string[]>([])
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [skillsError, setSkillsError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSavingProfile, setIsSavingProfile] = useState(false)
-  const [isSavingSkills, setIsSavingSkills] = useState(false)
   const [isProfileSaved, setIsProfileSaved] = useState(false)
   const [areSkillsSaved, setAreSkillsSaved] = useState(false)
+
+  const { data: profile, isLoading, isError, refetch } = useMeProfileQuery()
+  const updateProfileMutation = useUpdateMeProfileMutation()
+  const updateSkillsMutation = useUpdateMeProfileSkillsMutation()
 
   const {
     register,
@@ -50,52 +47,25 @@ export function SeekerProfileForm() {
   })
 
   useEffect(() => {
-    let isMounted = true
-
-    async function loadProfile() {
-      setLoadError(null)
-      setIsLoading(true)
-
-      try {
-        const response = await apiClient.get<SeekerProfile>("/me/profile/")
-        if (!isMounted) {
-          return
-        }
-        setProfile(response.data)
-        setSkillIds(response.data.skills.map((skill) => skill.id))
-        reset({
-          full_name: response.data.full_name,
-          headline: response.data.headline,
-          location: response.data.location,
-          bio: response.data.bio,
-        })
-      } catch {
-        if (isMounted) {
-          setLoadError(fa.seekerProfile.loadFailed)
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
+    if (!profile) {
+      return
     }
-
-    void loadProfile()
-
-    return () => {
-      isMounted = false
-    }
-  }, [reset])
+    setSkillIds(profile.skills.map((skill) => skill.id))
+    reset({
+      full_name: profile.full_name,
+      headline: profile.headline,
+      location: profile.location,
+      bio: profile.bio,
+    })
+  }, [profile, reset])
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
     setIsProfileSaved(false)
-    setIsSavingProfile(true)
 
     try {
-      const response = await apiClient.patch<SeekerProfile>("/me/profile/", values)
-      setProfile(response.data)
-      reset(response.data)
+      const data = await updateProfileMutation.mutateAsync(values)
+      reset(data)
       setIsProfileSaved(true)
     } catch (error) {
       const axiosError = error as AxiosError
@@ -114,34 +84,28 @@ export function SeekerProfileForm() {
       }
 
       setSubmitError(fa.seekerProfile.saveFailed)
-    } finally {
-      setIsSavingProfile(false)
     }
   })
 
   const saveSkills = async () => {
     setSkillsError(null)
     setAreSkillsSaved(false)
-    setIsSavingSkills(true)
 
     try {
-      const response = await apiClient.put<SeekerProfile>("/me/profile/skills/", {
-        skill_ids: skillIds,
-      })
-      setProfile(response.data)
-      setSkillIds(response.data.skills.map((skill) => skill.id))
+      const data = await updateSkillsMutation.mutateAsync({ skill_ids: skillIds })
+      setSkillIds(data.skills.map((skill) => skill.id))
       setAreSkillsSaved(true)
     } catch (error) {
       const axiosError = error as AxiosError
       const data = axiosError.response?.data
       if (isApiErrorResponse(data)) {
         const skillError = data.errors.find((item) => item.field === "skill_ids")
-        setSkillsError(translateApiErrorMessage(skillError?.message ?? fa.seekerProfile.skillsSaveFailed))
+        setSkillsError(
+          translateApiErrorMessage(skillError?.message ?? fa.seekerProfile.skillsSaveFailed)
+        )
       } else {
         setSkillsError(fa.seekerProfile.skillsSaveFailed)
       }
-    } finally {
-      setIsSavingSkills(false)
     }
   }
 
@@ -153,11 +117,11 @@ export function SeekerProfileForm() {
     )
   }
 
-  if (loadError || !profile) {
+  if (isError || !profile) {
     return (
       <ErrorState
-        description={loadError ?? fa.seekerProfile.loadFailed}
-        onRetry={() => window.location.reload()}
+        description={fa.seekerProfile.loadFailed}
+        onRetry={() => void refetch()}
         title={fa.states.errorTitle}
       />
     )
@@ -182,12 +146,20 @@ export function SeekerProfileForm() {
 
             <div className="space-y-2">
               <Label htmlFor="headline">{fa.seekerProfile.headline}</Label>
-              <Input id="headline" placeholder={fa.seekerProfile.headlinePlaceholder} {...register("headline")} />
+              <Input
+                id="headline"
+                placeholder={fa.seekerProfile.headlinePlaceholder}
+                {...register("headline")}
+              />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="location">{fa.seekerProfile.location}</Label>
-              <Input id="location" placeholder={fa.seekerProfile.locationPlaceholder} {...register("location")} />
+              <Input
+                id="location"
+                placeholder={fa.seekerProfile.locationPlaceholder}
+                {...register("location")}
+              />
             </div>
 
             <div className="space-y-2">
@@ -207,8 +179,11 @@ export function SeekerProfileForm() {
               </p>
             ) : null}
 
-            <Button disabled={isSavingProfile || !isDirty} type="submit">
-              {isSavingProfile ? fa.seekerProfile.saving : fa.seekerProfile.save}
+            <Button
+              disabled={updateProfileMutation.isPending || !isDirty}
+              type="submit"
+            >
+              {updateProfileMutation.isPending ? fa.seekerProfile.saving : fa.seekerProfile.save}
             </Button>
           </form>
         </CardContent>
@@ -227,18 +202,19 @@ export function SeekerProfileForm() {
               {fa.seekerProfile.skillsSaveSuccess}
             </p>
           ) : null}
-          <Button disabled={isSavingSkills} onClick={() => void saveSkills()} type="button">
-            {isSavingSkills ? fa.seekerProfile.skillsSaving : fa.seekerProfile.skillsSave}
+          <Button
+            disabled={updateSkillsMutation.isPending}
+            onClick={() => void saveSkills()}
+            type="button"
+          >
+            {updateSkillsMutation.isPending
+              ? fa.seekerProfile.skillsSaving
+              : fa.seekerProfile.skillsSave}
           </Button>
         </CardContent>
       </Card>
 
-      <ResumeUploadZone
-        onUploaded={(nextProfile) => {
-          setProfile(nextProfile)
-        }}
-        resume={profile.resume}
-      />
+      <ResumeUploadZone resume={profile.resume} />
     </div>
   )
 }
