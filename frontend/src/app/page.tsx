@@ -1,17 +1,16 @@
 import { Suspense } from "react"
 
-import { JobsSplitBrowse } from "@/components/jobs/jobs-split-browse"
+import { EmployerCtaBand } from "@/components/marketing/employer-cta-band"
+import { FaqTeaser } from "@/components/marketing/faq-teaser"
+import { FeaturedJobsTeaser } from "@/components/marketing/featured-jobs-teaser"
+import { HowItWorksSteps } from "@/components/marketing/how-it-works-steps"
+import { LandingSearchHero } from "@/components/marketing/landing-search-hero"
 import { fa } from "@/lib/i18n/fa"
 
 export default function Home() {
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <header className="space-y-1">
-        <p className="text-sm font-medium text-primary">{fa.home.badge}</p>
-        <h1 className="text-2xl font-bold text-primary sm:text-3xl">{fa.home.title}</h1>
-        <p className="text-sm text-muted-foreground">{fa.home.subtitle}</p>
-      </header>
-
+    <div className="flex flex-1 flex-col gap-10 pb-4">
+      <LandingSearchHero />
       <Suspense
         fallback={
           <section className="surface-card p-8 text-center text-sm text-muted-foreground">
@@ -19,8 +18,16 @@ export default function Home() {
           </section>
         }
       >
-        <JobsSplitBrowse />
+        <FeaturedJobsTeaser />
       </Suspense>
+      <EmployerCtaBand />
+      <HowItWorksSteps
+        showFullGuideLink
+        steps={fa.landing.steps}
+        subtitle={fa.landing.howItWorksSubtitle}
+        title={fa.landing.howItWorksTitle}
+      />
+      <FaqTeaser />
     </div>
   )
 }

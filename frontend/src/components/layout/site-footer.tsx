@@ -5,14 +5,18 @@ import { fa } from "@/lib/i18n/fa"
 
 const quickLinks = [
   { href: "/jobs", label: fa.footer.links.jobs },
+  { href: "/how-it-works", label: fa.footer.links.howItWorks },
+  { href: "/faq", label: fa.footer.links.faq },
+  { href: "/about", label: fa.footer.links.about },
+  { href: "/contact", label: fa.footer.links.contact },
   { href: "/login", label: fa.footer.links.signIn },
   { href: "/register/seeker", label: fa.footer.links.registerSeeker },
   { href: "/register/employer", label: fa.footer.links.registerEmployer },
 ]
 
-const supportLinks = [
-  { href: "/jobs", label: fa.footer.links.howItWorks },
-  { href: "mailto:support@jobino.ir", label: fa.footer.links.contact },
+const legalLinks = [
+  { href: "/terms", label: fa.footer.links.terms },
+  { href: "/privacy", label: fa.footer.links.privacy },
 ]
 
 export function SiteFooter() {
@@ -41,7 +45,15 @@ export function SiteFooter() {
         </section>
 
         <section className="space-y-5 md:col-span-2 lg:col-span-1">
-          <h3 className="text-sm font-semibold text-primary">{fa.footer.faqTitle}</h3>
+          <div className="flex items-center justify-between gap-4">
+            <h3 className="text-sm font-semibold text-primary">{fa.footer.faqTitle}</h3>
+            <Link
+              className="text-xs font-medium text-primary transition-colors hover:text-accent"
+              href="/faq"
+            >
+              {fa.footer.viewAllFaq}
+            </Link>
+          </div>
           <ul className="space-y-6 text-sm">
             {fa.footer.faqItems.map((item) => (
               <li className="space-y-2" key={item.question}>
@@ -71,7 +83,7 @@ export function SiteFooter() {
             </li>
           </ul>
           <ul className="space-y-3 pt-2 text-sm">
-            {supportLinks.map((link) => (
+            {legalLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   className="text-muted-foreground transition-colors hover:text-primary"
@@ -88,7 +100,14 @@ export function SiteFooter() {
       <div className="w-full border-t border-primary/10">
         <div className="flex w-full flex-col gap-3 px-6 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-10 lg:px-16 xl:px-24">
           <p>{fa.footer.copyright}</p>
-          <p>{fa.footer.tagline}</p>
+          <div className="flex flex-wrap gap-4">
+            {legalLinks.map((link) => (
+              <Link className="transition-colors hover:text-primary" href={link.href} key={link.href}>
+                {link.label}
+              </Link>
+            ))}
+            <p>{fa.footer.brandTagline}</p>
+          </div>
         </div>
       </div>
     </footer>
