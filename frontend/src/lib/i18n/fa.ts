@@ -336,6 +336,8 @@ export const fa = {
     sortNewest: "جدیدترین",
     sortOldest: "قدیمی‌ترین",
     newBadge: "جدید",
+    urgentBadge: "فوری",
+    quickApply: "ارسال رزومه",
     saveJob: "ذخیره آگهی",
     unsaveJob: "حذف از ذخیره‌ها",
     saveJobSuccess: "آگهی ذخیره شد.",

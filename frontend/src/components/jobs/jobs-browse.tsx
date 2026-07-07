@@ -27,6 +27,7 @@ function parseFilters(searchParams: URLSearchParams): JobBrowseFilters {
     q: searchParams.get("q") ?? undefined,
     location: searchParams.get("location") ?? undefined,
     skill_id: searchParams.get("skill_id") ?? undefined,
+    company_id: searchParams.get("company_id") ?? undefined,
     page: Number.isNaN(page) || page < 1 ? 1 : page,
   }
 }
@@ -42,6 +43,9 @@ function buildQueryString(filters: JobBrowseFilters) {
   }
   if (filters.skill_id) {
     params.set("skill_id", filters.skill_id)
+  }
+  if (filters.company_id) {
+    params.set("company_id", filters.company_id)
   }
   if (filters.page && filters.page > 1) {
     params.set("page", String(filters.page))

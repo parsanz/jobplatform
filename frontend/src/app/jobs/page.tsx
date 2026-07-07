@@ -1,16 +1,17 @@
 import { Suspense } from "react"
 
 import { JobsSplitBrowse } from "@/components/jobs/jobs-split-browse"
+import { FlatPageHeader } from "@/components/layout/flat-page-header"
 import { fa } from "@/lib/i18n/fa"
 
 export default function JobsPage() {
   return (
     <div className="flex w-full flex-col gap-4">
-      <header className="space-y-1">
-        <p className="text-sm font-medium text-primary">{fa.jobs.badge}</p>
-        <h1 className="text-2xl font-bold text-primary sm:text-3xl">{fa.jobs.title}</h1>
-        <p className="text-sm text-muted-foreground">{fa.jobs.subtitle}</p>
-      </header>
+      <FlatPageHeader
+        badge={fa.jobs.badge}
+        description={fa.jobs.subtitle}
+        title={fa.jobs.title}
+      />
 
       <Suspense
         fallback={

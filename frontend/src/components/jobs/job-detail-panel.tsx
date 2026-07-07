@@ -1,24 +1,29 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
-import { AlertCircle, Building2, MapPin } from "lucide-react"
+import { AlertCircle, ArrowLeft, Building2, MapPin } from "lucide-react"
 
 import { ApplyBar } from "@/components/jobs/apply-bar"
 import { JobDetailSkeleton } from "@/components/jobs/job-skeleton"
 import { JobSkillsBadges } from "@/components/jobs/job-skills-badges"
+import { SaveJobButton } from "@/components/jobs/save-job-button"
 import { ErrorState } from "@/components/shared/error-state"
 import { useJobDetail } from "@/lib/api/hooks/jobs/detail"
+import { isRecentlyPublished, isUrgentPublished } from "@/lib/jobs/badges"
 import { formatEmploymentType, formatRelativePublishedDate } from "@/lib/jobs/format"
+import { publicJobDetailToCard } from "@/lib/jobs/mappers"
 import { fa } from "@/lib/i18n/fa"
 import { cn } from "@/lib/utils"
 
 type JobDetailPanelProps = {
   jobId: string | null
+  onBack?: () => void
 }
 
 type DetailTab = "job" | "company"
 
-export function JobDetailPanel({ jobId }: JobDetailPanelProps) {
+export function JobDetailPanel({ jobId, onBack }: JobDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("job")
   const { data: job, isLoading, isError, refetch } = useJobDetail(jobId ?? "", {
     enabled: Boolean(jobId),
@@ -56,14 +61,45 @@ export function JobDetailPanel({ jobId }: JobDetailPanelProps) {
   const isClosed = job.status === "closed"
   const employmentLabel = formatEmploymentType(job.employment_type)
   const publishedLabel = formatRelativePublishedDate(job.published_at)
+  const isUrgent = isUrgentPublished(job.published_at)
+  const isNew = !isUrgent && isRecentlyPublished(job.published_at)
+  const jobCard = publicJobDetailToCard(job)
 
   return (
     <article className="flex h-full min-h-0 flex-col bg-card">
       <div className="border-b border-border p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        {onBack ? (
+          <button
+            className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-accent lg:hidden"
+            onClick={onBack}
+            type="button"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {fa.jobs.backToBrowse}
+          </button>
+        ) : null}
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-2">
-            <h1 className="text-xl font-bold text-primary sm:text-2xl">{job.title}</h1>
-            <p className="text-sm font-medium text-foreground">{job.company.name}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold text-primary sm:text-2xl">{job.title}</h1>
+              {isUrgent ? (
+                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-600">
+                  {fa.jobs.urgentBadge}
+                </span>
+              ) : null}
+              {isNew ? (
+                <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
+                  {fa.jobs.newBadge}
+                </span>
+              ) : null}
+            </div>
+            <Link
+              className="text-sm font-medium text-foreground transition-colors hover:text-primary"
+              href={`/companies/${job.company.id}`}
+            >
+              {job.company.name}
+            </Link>
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               {job.location ? (
                 <span className="inline-flex items-center gap-1">
@@ -75,11 +111,7 @@ export function JobDetailPanel({ jobId }: JobDetailPanelProps) {
             </div>
           </div>
 
-          {!isClosed ? (
-            <div className="shrink-0 lg:max-w-xs lg:w-full">
-              <ApplyBar embedded jobId={job.id} jobTitle={job.title} />
-            </div>
-          ) : null}
+          <SaveJobButton className="w-fit shrink-0" job={jobCard} />
         </div>
 
         <div className="mt-4 flex gap-1 border-b border-border">
@@ -186,9 +218,22 @@ export function JobDetailPanel({ jobId }: JobDetailPanelProps) {
             ) : (
               <p className="text-sm text-muted-foreground">—</p>
             )}
+            <Link
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-accent"
+              href={`/companies/${job.company.id}`}
+            >
+              {fa.jobs.viewCompanyProfile}
+              <ArrowLeft aria-hidden="true" className="size-4" />
+            </Link>
           </section>
         )}
       </div>
+
+      {!isClosed ? (
+        <div className="mt-auto shrink-0 border-t border-border">
+          <ApplyBar jobId={job.id} jobTitle={job.title} placement="footer" />
+        </div>
+      ) : null}
     </article>
   )
 }

@@ -248,7 +248,7 @@ function BrowseFiltersBar({
               <Input
                 className="h-11 ps-9"
                 id="job-search"
-                placeholder={fa.jobs.searchPlaceholder}
+                placeholder={fa.landing.searchJobPlaceholder}
                 {...register("q")}
               />
             </div>
@@ -317,7 +317,7 @@ function BrowseFiltersBar({
             <Input
               className="ps-9"
               id="job-search"
-              placeholder={fa.jobs.searchPlaceholder}
+              placeholder={fa.landing.searchJobPlaceholder}
               {...register("q")}
             />
           </div>

@@ -25,9 +25,17 @@ type ApplyBarProps = {
   jobId: string
   jobTitle: string
   embedded?: boolean
+  submitLabel?: string
+  placement?: "default" | "footer"
 }
 
-export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
+export function ApplyBar({
+  jobId,
+  jobTitle,
+  embedded = false,
+  submitLabel,
+  placement = "default",
+}: ApplyBarProps) {
   const hasHydrated = useAuthHydrated()
   const user = useAuthStore((state) => state.user)
   const sessionUser = hasHydrated ? user : null
@@ -49,6 +57,12 @@ export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
     [applications, jobId]
   )
 
+  const applyLabel = submitLabel ?? fa.apply.submit
+  const sectionClassName =
+    placement === "footer"
+      ? "sticky bottom-0 z-10 border-t border-border bg-card/95 px-5 py-4 backdrop-blur lg:static lg:backdrop-blur-none"
+      : "sticky bottom-0 z-10 -mx-6 border-t border-primary/15 bg-card/95 px-6 py-4 backdrop-blur md:static md:mx-0 md:rounded-xl md:border md:shadow-md md:shadow-primary/5"
+
   if (!hasHydrated) {
     return null
   }
@@ -57,16 +71,16 @@ export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
     const loginHref = `/login?next=${encodeURIComponent(`/jobs?job=${jobId}`)}`
     if (embedded) {
       return (
-        <Button asChild className="h-11 w-full bg-success text-success-foreground hover:bg-success/90">
-          <Link href={loginHref}>{fa.jobs.signInToApply}</Link>
+        <Button asChild className="h-9 bg-success px-3 text-xs font-semibold text-success-foreground hover:bg-success/90">
+          <Link href={loginHref}>{applyLabel}</Link>
         </Button>
       )
     }
     return (
-      <section className="sticky bottom-0 z-10 -mx-6 border-t border-primary/15 bg-card/95 px-6 py-4 backdrop-blur md:static md:mx-0 md:rounded-xl md:border md:shadow-md md:shadow-primary/5">
+      <section className={sectionClassName}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">{fa.jobs.applyGuestHint}</p>
-          <Button asChild className="min-h-11 w-full sm:w-auto">
+          <Button asChild className="min-h-11 w-full bg-success text-success-foreground hover:bg-success/90 sm:w-auto">
             <Link href={loginHref}>{fa.jobs.signInToApply}</Link>
           </Button>
         </div>
@@ -119,12 +133,12 @@ export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
           </div>
         ) : (
           <Button
-            className="h-11 w-full bg-success text-success-foreground hover:bg-success/90"
+            className="h-9 bg-success px-3 text-xs font-semibold text-success-foreground hover:bg-success/90"
             disabled={isProfileLoading || applyMutation.isPending}
             onClick={handleApplyClick}
             type="button"
           >
-            {applyMutation.isPending ? fa.apply.applying : fa.apply.submit}
+            {applyMutation.isPending ? fa.apply.applying : applyLabel}
           </Button>
         )}
 
@@ -150,7 +164,7 @@ export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
 
   return (
     <>
-      <section className="sticky bottom-0 z-10 -mx-6 border-t border-primary/15 bg-card/95 px-6 py-4 backdrop-blur md:static md:mx-0 md:rounded-xl md:border md:shadow-md md:shadow-primary/5">
+      <section className={sectionClassName}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {existingApplication ? (
             <>
@@ -163,12 +177,12 @@ export function ApplyBar({ jobId, jobTitle, embedded = false }: ApplyBarProps) {
                 {profileComplete ? fa.apply.readyHint : fa.apply.incompleteHint}
               </p>
               <Button
-                className="min-h-11 w-full sm:w-auto"
+                className="min-h-11 w-full bg-success text-success-foreground hover:bg-success/90 sm:w-auto"
                 disabled={isProfileLoading || applyMutation.isPending}
                 onClick={handleApplyClick}
                 type="button"
               >
-                {applyMutation.isPending ? fa.apply.applying : fa.apply.submit}
+                {applyMutation.isPending ? fa.apply.applying : applyLabel}
               </Button>
             </>
           )}
