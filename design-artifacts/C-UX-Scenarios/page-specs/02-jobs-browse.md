@@ -1,7 +1,7 @@
 # 02-jobs-browse
 
 **Previous Step:** ← [01-landing-home](01-landing-home.md)  
-**Next Step:** → [03-seeker-dashboard](03-seeker-dashboard.md) _(pending)_
+**Next Step:** → [03-seeker-dashboard](03-seeker-dashboard.md)
 
 **Strategic reference:** [landing-search-first-spec.md](../../landing-search-first-spec.md)  
 **Emotional direction:** hopeful · premium · energetic (JobVision benchmark)
@@ -364,7 +364,7 @@ Dashboards share the flat-surface rule. Implement after browse workbench refresh
 ---
 
 **Previous Step:** ← [01-landing-home](01-landing-home.md)  
-**Next Step:** → **Build browse polish** (`bmad-quick-dev`) or **03-seeker-dashboard** full spec
+**Next Step:** → [03-seeker-dashboard](03-seeker-dashboard.md) · [04-employer-dashboard](04-employer-dashboard.md)
 
 ---
 
