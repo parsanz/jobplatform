@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Menu, X } from "lucide-react"
+import { Menu, X, Plus } from "lucide-react"
 import { useState } from "react"
 
 import { SiteFooter } from "@/components/layout/site-footer"
+import { Button } from "@/components/ui/button"
 import { useLogoutMutation } from "@/lib/api/hooks/auth/logout"
 import { fa } from "@/lib/i18n/fa"
 import { cn } from "@/lib/utils"
@@ -23,12 +24,16 @@ const guestNav = [
 ]
 
 const seekerNav = [
+  { href: "/seeker", label: fa.nav.dashboard },
   { href: "/jobs", label: fa.nav.jobs },
+  { href: "/seeker/saved", label: fa.nav.savedJobs },
+  { href: "/seeker/recommended", label: fa.nav.recommendedJobs },
   { href: "/seeker/applications", label: fa.nav.myApplications },
   { href: "/seeker/profile", label: fa.nav.profile },
 ]
 
 const employerNav = [
+  { href: "/employer", label: fa.nav.dashboard },
   { href: "/employer/jobs", label: fa.nav.employerJobs },
   { href: "/employer/applicants", label: fa.nav.employerApplicants },
   { href: "/employer/company", label: fa.nav.employerCompany },
@@ -90,6 +95,14 @@ export function AppShell({ children }: AppShellProps) {
                   {item.label}
                 </Link>
               ))}
+              {isEmployer ? (
+                <Button asChild className="ms-1" size="sm">
+                  <Link href="/employer/jobs/new">
+                    <Plus aria-hidden="true" className="size-4" />
+                    {fa.nav.postJob}
+                  </Link>
+                </Button>
+              ) : null}
               {isAuthenticated ? (
                 <button
                   className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"
@@ -133,6 +146,15 @@ export function AppShell({ children }: AppShellProps) {
                     {item.label}
                   </Link>
                 ))}
+                {isEmployer ? (
+                  <Link
+                    className="rounded-lg bg-primary px-3 py-3 text-sm font-medium text-primary-foreground"
+                    href="/employer/jobs/new"
+                    onClick={closeMobileMenu}
+                  >
+                    {fa.nav.postJob}
+                  </Link>
+                ) : null}
                 {isAuthenticated ? (
                   <button
                     className="rounded-lg px-3 py-3 text-start text-sm font-medium text-muted-foreground transition-colors hover:bg-highlight hover:text-primary"

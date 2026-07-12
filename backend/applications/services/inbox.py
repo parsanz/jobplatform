@@ -15,13 +15,13 @@ def get_employer_company(user) -> Company:
 def get_company_applications(*, company: Company, job_id=None, status=None):
     queryset = (
         Application.objects.filter(job__company=company)
-        .select_related("job", "profile")
+        .select_related("job", "profile", "status")
         .order_by("-applied_at")
     )
     if job_id:
         queryset = queryset.filter(job_id=job_id)
     if status:
-        queryset = queryset.filter(status=status)
+        queryset = queryset.filter(status__code=status)
     return queryset
 
 

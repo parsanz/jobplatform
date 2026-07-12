@@ -84,7 +84,7 @@ class MeApplicationListView(APIView):
         },
     )
     def get(self, request):
-        role = getattr(request.user, "role", None)
+        role = getattr(request.user, "role_code", None)
         if role == UserRole.EMPLOYER:
             return self._employer_list(request)
         if role == UserRole.JOB_SEEKER:
@@ -95,7 +95,7 @@ class MeApplicationListView(APIView):
         profile = ensure_job_seeker_profile(request.user)
         applications = (
             Application.objects.filter(profile=profile)
-            .select_related("job", "job__company")
+            .select_related("job", "job__company", "status")
             .order_by("-applied_at")
         )
         return Response(ApplicationListSerializer(applications, many=True).data)
@@ -103,7 +103,7 @@ class MeApplicationListView(APIView):
     def _employer_list(self, request):
         company = get_employer_company(request.user)
         status_filter = request.query_params.get("status")
-        if status_filter and status_filter not in dict(ApplicationStatus.choices):
+        if status_filter and status_filter not in dict(ApplicationStatus.choices()):
             raise ValidationError({"status": "Invalid status filter."})
 
         applications = get_company_applications(
@@ -164,7 +164,7 @@ class MeJobApplicationListView(APIView):
         company = get_employer_company(request.user)
         job = get_company_job(company=company, job_id=job_id)
         status_filter = request.query_params.get("status")
-        if status_filter and status_filter not in dict(ApplicationStatus.choices):
+        if status_filter and status_filter not in dict(ApplicationStatus.choices()):
             raise ValidationError({"status": "Invalid status filter."})
 
         applications = get_company_applications(

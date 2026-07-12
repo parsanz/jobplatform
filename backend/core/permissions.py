@@ -6,7 +6,7 @@ class IsJobSeeker(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(user and user.is_authenticated and getattr(user, "role", None) == "job_seeker")
+        return bool(user and user.is_authenticated and getattr(user, "role_code", None) == "job_seeker")
 
 
 class IsEmployer(BasePermission):
@@ -14,4 +14,4 @@ class IsEmployer(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(user and user.is_authenticated and getattr(user, "role", None) == "employer")
+        return bool(user and user.is_authenticated and getattr(user, "role_code", None) == "employer")

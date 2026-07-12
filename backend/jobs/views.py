@@ -1,6 +1,6 @@
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -8,9 +8,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from companies.models import Company
-from core.permissions import IsEmployer
+from core.permissions import IsEmployer, IsJobSeeker
+from core.throttling import AiMatchRateThrottle
+from jobs.ai_match import AiMatchError, explain_job_match
 from jobs.models import Job
 from jobs.serializers import (
+    AiMatchResponseSerializer,
     JobCreateSerializer,
     JobListSerializer,
     JobSerializer,
@@ -19,6 +22,7 @@ from jobs.serializers import (
     PublicJobDetailSerializer,
 )
 from jobs.services import get_public_jobs_queryset
+from profiles.services import ensure_job_seeker_profile
 
 
 class JobPagination(PageNumberPagination):
@@ -39,6 +43,7 @@ class PublicJobListView(ListAPIView):
             OpenApiParameter(name="q", type=str, description="Search title and description"),
             OpenApiParameter(name="location", type=str, description="Filter by location"),
             OpenApiParameter(name="skill_id", type=str, description="Filter by skill UUID"),
+            OpenApiParameter(name="company_id", type=str, description="Filter by company UUID"),
             OpenApiParameter(name="page", type=int, description="Page number"),
             OpenApiParameter(name="page_size", type=int, description="Results per page (max 100)"),
         ],
@@ -51,6 +56,7 @@ class PublicJobListView(ListAPIView):
             q=self.request.query_params.get("q"),
             location=self.request.query_params.get("location"),
             skill_id=self.request.query_params.get("skill_id"),
+            company_id=self.request.query_params.get("company_id"),
         )
 
 
@@ -178,3 +184,40 @@ class MeJobDetailView(APIView):
         job = serializer.save()
         job = type(job).objects.prefetch_related("job_skills__skill").get(pk=job.pk)
         return Response(JobSerializer(job).data, status=status.HTTP_200_OK)
+
+
+class JobAiMatchView(APIView):
+    """Demo feature: explain why a seeker's profile may fit a job (Groq or fallback)."""
+
+    permission_classes = [IsAuthenticated, IsJobSeeker]
+    throttle_classes = [AiMatchRateThrottle]
+
+    @extend_schema(
+        tags=["Jobs"],
+        summary="AI match explanation for a job",
+        responses={
+            200: AiMatchResponseSerializer,
+            400: OpenApiResponse(description="Validation error"),
+            401: OpenApiResponse(description="Not authenticated"),
+            403: OpenApiResponse(description="Not a job seeker"),
+            404: OpenApiResponse(description="Job not found"),
+            429: OpenApiResponse(description="Rate limit exceeded"),
+        },
+    )
+    def post(self, request, job_id):
+        try:
+            job = (
+                Job.objects.select_related("company", "employment_type", "status")
+                .prefetch_related("job_skills__skill")
+                .get(id=job_id)
+            )
+        except Job.DoesNotExist:
+            raise NotFound("Job not found.") from None
+
+        profile = ensure_job_seeker_profile(request.user)
+        try:
+            result = explain_job_match(profile=profile, job=job)
+        except AiMatchError as exc:
+            raise ValidationError({exc.code: exc.message}) from exc
+
+        return Response(AiMatchResponseSerializer(result).data)

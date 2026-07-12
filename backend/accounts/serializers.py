@@ -11,6 +11,7 @@ from accounts.models import PasswordResetToken, User, UserRole
 from accounts.services.password_reset import PASSWORD_RESET_SUCCESS_MESSAGE, request_password_reset
 from accounts.services.registration import register_employer, register_job_seeker
 from accounts.validators import validate_registration_email
+from reference_data.lookups import get_user_role
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -18,7 +19,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def get_token(cls, user):
         token = super().get_token(user)
         token["email"] = user.email
-        token["role"] = user.role
+        token["role"] = user.role_code
         return token
 
     def validate(self, attrs):
@@ -31,7 +32,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         data["user"] = {
             "id": str(user.id),
             "email": user.email,
-            "role": user.role,
+            "role": user.role_code,
         }
         return data
 
@@ -41,7 +42,7 @@ class RegisterSerializer(serializers.Serializer):
 
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, min_length=8)
-    role = serializers.ChoiceField(choices=UserRole.choices)
+    role = serializers.ChoiceField(choices=UserRole.choices())
 
     def validate_email(self, value):
         if User.objects.filter(email__iexact=value).exists():
@@ -82,7 +83,7 @@ class SeekerRegisterSerializer(serializers.Serializer):
                 {"password_confirm": "Passwords do not match."}
             )
 
-        candidate = User(email=attrs["email"], role=UserRole.JOB_SEEKER)
+        candidate = User(email=attrs["email"], role=get_user_role(UserRole.JOB_SEEKER))
         try:
             validate_password(attrs["password"], candidate)
         except DjangoValidationError as exc:
@@ -165,7 +166,7 @@ class EmployerRegisterSerializer(serializers.Serializer):
                 {"password_confirm": "Passwords do not match."}
             )
 
-        candidate = User(email=attrs["email"], role=UserRole.EMPLOYER)
+        candidate = User(email=attrs["email"], role=get_user_role(UserRole.EMPLOYER))
         try:
             validate_password(attrs["password"], candidate)
         except DjangoValidationError as exc:

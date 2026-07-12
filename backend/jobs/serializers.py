@@ -14,6 +14,7 @@ class CompanySummarySerializer(serializers.ModelSerializer):
 
 class PublicJobCardSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source="company.name", read_only=True)
+    employment_type = serializers.CharField(source="employment_type_code", read_only=True)
     skills = serializers.SerializerMethodField()
 
     class Meta:
@@ -43,6 +44,8 @@ class PublicJobCardSerializer(serializers.ModelSerializer):
 
 class PublicJobDetailSerializer(serializers.ModelSerializer):
     company = CompanySummarySerializer(read_only=True)
+    employment_type = serializers.CharField(source="employment_type_code", read_only=True)
+    status = serializers.CharField(source="status_code", read_only=True)
     skills = serializers.SerializerMethodField()
 
     class Meta:
@@ -80,6 +83,9 @@ class JobSkillSummarySerializer(serializers.Serializer):
 
 
 class JobListSerializer(serializers.ModelSerializer):
+    employment_type = serializers.CharField(source="employment_type_code", read_only=True)
+    status = serializers.CharField(source="status_code", read_only=True)
+
     class Meta:
         model = Job
         fields = [
@@ -94,6 +100,8 @@ class JobListSerializer(serializers.ModelSerializer):
 
 
 class JobSerializer(serializers.ModelSerializer):
+    employment_type = serializers.CharField(source="employment_type_code", read_only=True)
+    status = serializers.CharField(source="status_code", read_only=True)
     skills = serializers.SerializerMethodField()
 
     class Meta:
@@ -129,7 +137,7 @@ class JobCreateSerializer(serializers.Serializer):
     description_md = serializers.CharField()
     location = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     employment_type = serializers.ChoiceField(
-        choices=EmploymentType.choices,
+        choices=EmploymentType.choices(),
         required=False,
         allow_blank=True,
         default="",
@@ -173,11 +181,11 @@ class JobUpdateSerializer(serializers.Serializer):
     description_md = serializers.CharField(required=False)
     location = serializers.CharField(max_length=255, required=False, allow_blank=True)
     employment_type = serializers.ChoiceField(
-        choices=EmploymentType.choices,
+        choices=EmploymentType.choices(),
         required=False,
         allow_blank=True,
     )
-    status = serializers.ChoiceField(choices=JobStatus.choices, required=False)
+    status = serializers.ChoiceField(choices=JobStatus.choices(), required=False)
     skill_ids = serializers.ListField(
         child=serializers.UUIDField(),
         required=False,
@@ -209,3 +217,11 @@ class JobUpdateSerializer(serializers.Serializer):
         from jobs.services import update_job
 
         return update_job(job=instance, **validated_data)
+
+
+class AiMatchResponseSerializer(serializers.Serializer):
+    summary = serializers.CharField()
+    bullets = serializers.ListField(child=serializers.CharField())
+    matched_skills = serializers.ListField(child=serializers.CharField(), required=False)
+    provider = serializers.CharField()
+    cached = serializers.BooleanField()

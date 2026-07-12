@@ -4,6 +4,7 @@ from applications.models import Application, ApplicationStatus, ApplicationStatu
 from jobs.models import Job, JobStatus
 from profiles.models import JobSeekerProfile, Resume
 from profiles.services import ensure_job_seeker_profile
+from reference_data.lookups import get_application_status
 
 
 class ApplyError(Exception):
@@ -22,9 +23,7 @@ def get_apply_gate_issues(profile: JobSeekerProfile) -> list[dict[str, str]]:
     if not profile.profile_skills.exists():
         issues.append({"field": "skills", "message": "At least one skill is required."})
 
-    try:
-        profile.resume
-    except Resume.DoesNotExist:
+    if not Resume.objects.filter(profile=profile).exists():
         issues.append({"field": "resume", "message": "A resume upload is required."})
 
     return issues
@@ -63,11 +62,11 @@ def apply_to_job(*, user, job_id) -> Application:
     profile = ensure_job_seeker_profile(user)
 
     try:
-        job = Job.objects.select_related("company").get(id=job_id)
+        job = Job.objects.select_related("company", "status").get(id=job_id)
     except Job.DoesNotExist:
         raise ApplyError("job_not_found", "Job not found.") from None
 
-    if job.status != JobStatus.OPEN:
+    if job.status_code != JobStatus.OPEN:
         raise ApplyError("job_closed", "This job is no longer accepting applications.")
 
     if Application.objects.filter(job=job, profile=profile).exists():
@@ -78,18 +77,19 @@ def apply_to_job(*, user, job_id) -> Application:
         raise ApplyError("profile_incomplete", "Complete your profile before applying.")
 
     snapshot = build_application_snapshot(profile)
+    applied_status = get_application_status(ApplicationStatus.APPLIED)
 
     with transaction.atomic():
         application = Application.objects.create(
             job=job,
             profile=profile,
-            status=ApplicationStatus.APPLIED,
+            status=applied_status,
             snapshot=snapshot,
         )
         ApplicationStatusHistory.objects.create(
             application=application,
-            from_status="",
-            to_status=ApplicationStatus.APPLIED,
+            from_status=None,
+            to_status=applied_status,
             changed_by=user,
         )
 

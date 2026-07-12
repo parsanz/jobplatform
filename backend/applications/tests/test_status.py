@@ -54,12 +54,12 @@ class ApplicationStatusServiceTests(TestCase):
             new_status=ApplicationStatus.UNDER_REVIEW,
             changed_by=self.employer,
         )
-        self.assertEqual(updated.status, ApplicationStatus.UNDER_REVIEW)
+        self.assertEqual(updated.status_code, ApplicationStatus.UNDER_REVIEW)
         self.assertTrue(
             ApplicationStatusHistory.objects.filter(
                 application=self.application,
-                from_status=ApplicationStatus.APPLIED,
-                to_status=ApplicationStatus.UNDER_REVIEW,
+                from_status__code=ApplicationStatus.APPLIED,
+                to_status__code=ApplicationStatus.UNDER_REVIEW,
             ).exists()
         )
 
@@ -69,7 +69,7 @@ class ApplicationStatusServiceTests(TestCase):
             new_status=ApplicationStatus.REJECTED,
             changed_by=self.employer,
         )
-        self.assertEqual(updated.status, ApplicationStatus.REJECTED)
+        self.assertEqual(updated.status_code, ApplicationStatus.REJECTED)
 
     def test_under_review_to_accepted(self):
         transition_application(
@@ -83,7 +83,7 @@ class ApplicationStatusServiceTests(TestCase):
             new_status=ApplicationStatus.ACCEPTED,
             changed_by=self.employer,
         )
-        self.assertEqual(updated.status, ApplicationStatus.ACCEPTED)
+        self.assertEqual(updated.status_code, ApplicationStatus.ACCEPTED)
 
     def test_rejects_invalid_transition(self):
         with self.assertRaises(StatusTransitionError) as ctx:

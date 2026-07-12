@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from companies.models import Company
+from jobs.models import JobStatus
 
 
 class CompanyProfileSerializer(serializers.ModelSerializer):
@@ -28,3 +29,15 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
 
     def validate_location(self, value):
         return value.strip()
+
+
+class PublicCompanySerializer(serializers.ModelSerializer):
+    open_jobs_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Company
+        fields = ["id", "name", "description", "website", "location", "open_jobs_count"]
+        read_only_fields = fields
+
+    def get_open_jobs_count(self, obj: Company) -> int:
+        return obj.jobs.filter(status__code=JobStatus.OPEN).count()

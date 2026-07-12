@@ -42,7 +42,7 @@ class PasswordResetTokenAdmin(admin.ModelAdmin):
 
 @admin.register(AuthProvider)
 class AuthProviderAdmin(admin.ModelAdmin):
-    list_display = ("user", "provider", "provider_subject", "linked_at")
+    list_display = ("user", "provider", "provider_subject", "created_at")
     list_filter = ("provider",)
     search_fields = ("user__email", "provider_subject")
-    readonly_fields = ("id", "linked_at")
+    readonly_fields = ("id", "created_at")

@@ -23,7 +23,12 @@ export const seekerProfileSchema = z.object({
   bio: z.string(),
 })
 
+export const seekerProfileSkillsSchema = z.object({
+  skill_ids: z.array(z.string()).min(1, fa.validation.skillsRequired),
+})
+
 export type SeekerProfileValues = z.infer<typeof seekerProfileSchema>
+export type SeekerProfileSkillsValues = z.infer<typeof seekerProfileSkillsSchema>
 
 export type SeekerProfile = SeekerProfileValues & {
   id: string

@@ -52,7 +52,7 @@ class CrossRoleEmailEnforcementTests(TestCase):
         self.assertEqual(len(email_errors), 1)
         self.assertEqual(email_errors[0]["message"], EMAIL_ALREADY_REGISTERED_MESSAGE)
         self.assertEqual(User.objects.filter(email=self.shared_email).count(), 1)
-        self.assertEqual(User.objects.get(email=self.shared_email).role, UserRole.JOB_SEEKER)
+        self.assertEqual(User.objects.get(email=self.shared_email).role_code, UserRole.JOB_SEEKER)
 
     def test_seeker_registration_rejected_when_email_registered_as_employer(self):
         self.client.post(
@@ -76,7 +76,7 @@ class CrossRoleEmailEnforcementTests(TestCase):
         self.assertEqual(len(email_errors), 1)
         self.assertEqual(email_errors[0]["message"], EMAIL_ALREADY_REGISTERED_MESSAGE)
         self.assertEqual(User.objects.filter(email=self.shared_email).count(), 1)
-        self.assertEqual(User.objects.get(email=self.shared_email).role, UserRole.EMPLOYER)
+        self.assertEqual(User.objects.get(email=self.shared_email).role_code, UserRole.EMPLOYER)
 
     def test_cross_role_rejection_uses_same_message_both_directions(self):
         self.client.post(

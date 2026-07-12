@@ -48,5 +48,10 @@ export type JobBrowseFilters = {
   q?: string
   location?: string
   skill_id?: string
+  company_id?: string
   page?: number
+}
+
+export type PublicCompany = CompanySummary & {
+  open_jobs_count: number
 }

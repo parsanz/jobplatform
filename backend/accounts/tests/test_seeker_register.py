@@ -26,7 +26,7 @@ class SeekerRegisterTests(TestCase):
         self.assertEqual(body["profile"]["full_name"], "Jane Doe")
 
         user = User.objects.get(email="new-seeker@example.com")
-        self.assertEqual(user.role, UserRole.JOB_SEEKER)
+        self.assertEqual(user.role_code, UserRole.JOB_SEEKER)
         profile = JobSeekerProfile.objects.get(user=user)
         self.assertEqual(profile.full_name, "Jane Doe")
 

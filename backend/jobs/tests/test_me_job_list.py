@@ -5,6 +5,7 @@ from companies.models import Company
 from jobs.models import JobStatus
 from jobs.tests.helpers import access_token_for
 from jobs.services import create_job
+from reference_data.lookups import get_job_status
 from skills.models import Skill
 
 
@@ -33,6 +34,7 @@ class MeJobListTests(TestCase):
             defaults={
                 "name_en": "Python",
                 "name_fa": "پایتون",
+                "code": "python",
             },
         )
         self.open_job = create_job(
@@ -47,8 +49,8 @@ class MeJobListTests(TestCase):
             description_md="Build UI.",
             skill_ids=[self.skill_python.id],
         )
-        self.closed_job.status = JobStatus.CLOSED
-        self.closed_job.save(update_fields=["status"])
+        self.closed_job.status = get_job_status(JobStatus.CLOSED)
+        self.closed_job.save(update_fields=["status", "updated_at", "updated_by", "row_version"])
 
     def _token_for(self, user):
         return access_token_for(user)

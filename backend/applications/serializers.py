@@ -16,6 +16,7 @@ class ApplicationCompanySummarySerializer(serializers.Serializer):
 class ApplicationListSerializer(serializers.ModelSerializer):
     job = ApplicationJobSummarySerializer(read_only=True)
     company = serializers.SerializerMethodField()
+    status = serializers.CharField(source="status.code", read_only=True)
 
     class Meta:
         model = Application
@@ -63,6 +64,7 @@ class ApplicantSeekerSummarySerializer(serializers.Serializer):
 class EmployerApplicationListSerializer(serializers.ModelSerializer):
     job = ApplicationJobSummarySerializer(read_only=True)
     seeker = serializers.SerializerMethodField()
+    status = serializers.CharField(source="status.code", read_only=True)
 
     class Meta:
         model = Application
@@ -86,4 +88,4 @@ class EmployerApplicationListSerializer(serializers.ModelSerializer):
 
 
 class ApplicationStatusUpdateSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=ApplicationStatus.choices)
+    status = serializers.ChoiceField(choices=ApplicationStatus.choices())

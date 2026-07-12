@@ -26,7 +26,7 @@ class EmployerRegisterTests(TestCase):
         self.assertEqual(body["company"]["name"], "Acme Corp")
 
         user = User.objects.get(email="new-employer@example.com")
-        self.assertEqual(user.role, UserRole.EMPLOYER)
+        self.assertEqual(user.role_code, UserRole.EMPLOYER)
         company = Company.objects.get(owner=user)
         self.assertEqual(company.name, "Acme Corp")
 

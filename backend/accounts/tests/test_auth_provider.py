@@ -2,6 +2,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from accounts.models import AuthProvider, AuthProviderType, User, UserRole
+from reference_data.lookups import get_auth_provider_type
 
 
 class AuthProviderModelTests(TestCase):
@@ -15,23 +16,23 @@ class AuthProviderModelTests(TestCase):
     def test_auth_provider_model_fields(self):
         link = AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.GOOGLE,
+            provider=get_auth_provider_type(AuthProviderType.GOOGLE),
             provider_subject="google-subject-123",
         )
         self.assertEqual(link.user, self.user)
-        self.assertEqual(link.provider, AuthProviderType.GOOGLE)
+        self.assertEqual(link.provider.code, AuthProviderType.GOOGLE)
         self.assertEqual(link.provider_subject, "google-subject-123")
-        self.assertIsNotNone(link.linked_at)
+        self.assertIsNotNone(link.created_at)
 
     def test_user_can_link_multiple_providers(self):
         AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.GOOGLE,
+            provider=get_auth_provider_type(AuthProviderType.GOOGLE),
             provider_subject="google-subject-123",
         )
         AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.LINKEDIN,
+            provider=get_auth_provider_type(AuthProviderType.LINKEDIN),
             provider_subject="linkedin-subject-456",
         )
         self.assertEqual(self.user.auth_providers.count(), 2)
@@ -39,7 +40,7 @@ class AuthProviderModelTests(TestCase):
     def test_provider_subject_unique_per_provider(self):
         AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.GOOGLE,
+            provider=get_auth_provider_type(AuthProviderType.GOOGLE),
             provider_subject="shared-subject",
         )
         other_user = User.objects.create_user(
@@ -51,19 +52,19 @@ class AuthProviderModelTests(TestCase):
             with transaction.atomic():
                 AuthProvider.objects.create(
                     user=other_user,
-                    provider=AuthProviderType.GOOGLE,
+                    provider=get_auth_provider_type(AuthProviderType.GOOGLE),
                     provider_subject="shared-subject",
                 )
 
     def test_same_subject_allowed_across_different_providers(self):
         AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.GOOGLE,
+            provider=get_auth_provider_type(AuthProviderType.GOOGLE),
             provider_subject="shared-subject",
         )
         AuthProvider.objects.create(
             user=self.user,
-            provider=AuthProviderType.LINKEDIN,
+            provider=get_auth_provider_type(AuthProviderType.LINKEDIN),
             provider_subject="shared-subject",
         )
         self.assertEqual(AuthProvider.objects.filter(provider_subject="shared-subject").count(), 2)

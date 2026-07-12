@@ -6,6 +6,7 @@ from applications.models import Application, ApplicationStatus
 from companies.models import Company
 from jobs.models import Job, JobSkill, JobStatus
 from jobs.services import create_job
+from reference_data.lookups import get_job_status
 from profiles.models import JobSeekerProfile, ProfileSkill, Resume
 from profiles.tests.helpers import access_token_for
 from skills.models import Skill
@@ -22,7 +23,7 @@ class ApplyTestMixin:
         self.company = Company.objects.create(owner=self.employer, name="Acme Corp")
         self.skill_python, _ = Skill.objects.get_or_create(
             slug="python",
-            defaults={"name_en": "Python", "name_fa": "پایتون"},
+            defaults={"name_en": "Python", "name_fa": "پایتون", "code": "python"},
         )
         self.seeker = User.objects.create_user(
             email="seeker@example.com",
@@ -75,8 +76,8 @@ class JobApplyTests(ApplyTestMixin, TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_apply_rejects_closed_job(self):
-        self.job.status = JobStatus.CLOSED
-        self.job.save(update_fields=["status"])
+        self.job.status = get_job_status(JobStatus.CLOSED)
+        self.job.save(update_fields=["status", "updated_at", "updated_by", "row_version"])
         token = access_token_for(self.seeker)
         response = self.client.post(
             f"/api/v1/jobs/{self.job.id}/apply/",

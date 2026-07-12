@@ -14,6 +14,7 @@ export async function fetchJobs(params: JobsListParams) {
       q: params.q,
       location: params.location,
       skill_id: params.skill_id,
+      company_id: params.company_id,
       page: params.page ?? 1,
       page_size: params.page_size,
     },

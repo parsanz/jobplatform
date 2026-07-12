@@ -18,6 +18,10 @@ export const queryKeys = {
     detail: (jobId: string) => [...queryKeys.jobs.all, "detail", jobId] as const,
     apply: (jobId: string) => [...queryKeys.jobs.all, "apply", jobId] as const,
   },
+  companies: {
+    all: ["companies"] as const,
+    detail: (companyId: string) => [...queryKeys.companies.all, "detail", companyId] as const,
+  },
   skills: {
     all: ["skills"] as const,
     list: (params?: SkillsListParams) => [...queryKeys.skills.all, "list", params ?? {}] as const,

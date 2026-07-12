@@ -1,5 +1,5 @@
 # generated: 2026-05-30
-# last_updated: 2026-06-22
+# last_updated: 2026-06-10
 # project: jobplatform
 # project_key: NOKEY
 # tracking_system: file-system
@@ -37,7 +37,7 @@
 # SPRINT DELIVERY ORDER (from epics.md): 1 → 2 → 6 → 3 → 4 → 5 → 7
 
 generated: 2026-05-30
-last_updated: 2026-06-22
+last_updated: 2026-06-10
 project: jobplatform
 project_key: NOKEY
 tracking_system: file-system
@@ -51,7 +51,7 @@ development_status:
   1-4-jwt-authentication-plumbing: done
   1-5-base-permissions-role-classes: done
   1-6-frontend-appshell-theme-shared-states: done
-  epic-1-retrospective: optional
+  epic-1-retrospective: done
 
   epic-2: done
   2-1-job-seeker-registration-api-ui: done

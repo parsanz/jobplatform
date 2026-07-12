@@ -85,7 +85,7 @@ class MeView(APIView):
             {
                 "id": str(user.id),
                 "email": user.email,
-                "role": user.role,
+                "role": user.role_code,
             }
         )
 
@@ -118,7 +118,7 @@ class SeekerRegisterView(APIView):
                 "user": {
                     "id": str(user.id),
                     "email": user.email,
-                    "role": user.role,
+                    "role": user.role_code,
                 },
                 "profile": {
                     "full_name": profile.full_name,
@@ -156,7 +156,7 @@ class EmployerRegisterView(APIView):
                 "user": {
                     "id": str(user.id),
                     "email": user.email,
-                    "role": user.role,
+                    "role": user.role_code,
                 },
                 "company": {
                     "name": company.name,
@@ -221,7 +221,7 @@ class SeekerOnlyProbeView(APIView):
     permission_classes = [IsAuthenticated, IsJobSeeker]
 
     def get(self, request):
-        return Response({"ok": True, "role": request.user.role})
+        return Response({"ok": True, "role": request.user.role_code})
 
 
 @extend_schema(exclude=True)
@@ -229,4 +229,4 @@ class EmployerOnlyProbeView(APIView):
     permission_classes = [IsAuthenticated, IsEmployer]
 
     def get(self, request):
-        return Response({"ok": True, "role": request.user.role})
+        return Response({"ok": True, "role": request.user.role_code})

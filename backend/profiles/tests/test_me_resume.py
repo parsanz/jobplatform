@@ -86,7 +86,7 @@ class MeResumeTests(TestCase):
         self.assertEqual(download_response.status_code, 200)
         self.assertEqual(download_response["Content-Type"], "application/pdf")
         self.assertIn("attachment", download_response["Content-Disposition"])
-        self.assertTrue(download_response.content.startswith(b"%PDF"))
+        self.assertTrue(b"".join(download_response.streaming_content).startswith(b"%PDF"))
 
     def test_employer_cannot_download_seeker_resume(self):
         seeker_token = access_token_for(self.seeker)

@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
+import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 
 import { ResumeUploadZone } from "@/components/seeker/resume-upload-zone"
+import { ProfileCompletenessCard } from "@/components/dashboard/profile-completeness-card"
 import { SkillPicker } from "@/components/shared/skill-picker"
 import { ErrorState } from "@/components/shared/error-state"
 import { Button } from "@/components/ui/button"
@@ -15,14 +16,18 @@ import { isApiErrorResponse, mapApiErrorsToForm } from "@/lib/api/client"
 import { useMeProfileQuery, useUpdateMeProfileMutation } from "@/lib/api/hooks/me/profile"
 import { useUpdateMeProfileSkillsMutation } from "@/lib/api/hooks/me/profile-skills"
 import { fa, translateApiErrorMessage } from "@/lib/i18n/fa"
-import { seekerProfileSchema, type SeekerProfileValues } from "@/lib/validations/seeker-profile"
+import {
+  seekerProfileSchema,
+  seekerProfileSkillsSchema,
+  type SeekerProfileSkillsValues,
+  type SeekerProfileValues,
+} from "@/lib/validations/seeker-profile"
 
 import type { AxiosError } from "axios"
 
 export function SeekerProfileForm() {
-  const [skillIds, setSkillIds] = useState<string[]>([])
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [skillsError, setSkillsError] = useState<string | null>(null)
+  const [skillsSubmitError, setSkillsSubmitError] = useState<string | null>(null)
   const [isProfileSaved, setIsProfileSaved] = useState(false)
   const [areSkillsSaved, setAreSkillsSaved] = useState(false)
 
@@ -35,7 +40,7 @@ export function SeekerProfileForm() {
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitting },
   } = useForm<SeekerProfileValues>({
     resolver: zodResolver(seekerProfileSchema),
     defaultValues: {
@@ -46,18 +51,33 @@ export function SeekerProfileForm() {
     },
   })
 
+  const {
+    control: skillsControl,
+    handleSubmit: handleSkillsSubmit,
+    reset: resetSkills,
+    setError: setSkillsFormError,
+    formState: { errors: skillsErrors, isSubmitting: isSkillsSubmitting },
+  } = useForm<SeekerProfileSkillsValues>({
+    resolver: zodResolver(seekerProfileSkillsSchema),
+    defaultValues: {
+      skill_ids: [],
+    },
+  })
+
   useEffect(() => {
     if (!profile) {
       return
     }
-    setSkillIds(profile.skills.map((skill) => skill.id))
+    resetSkills({
+      skill_ids: profile.skills.map((skill) => skill.id),
+    })
     reset({
       full_name: profile.full_name,
       headline: profile.headline,
       location: profile.location,
       bio: profile.bio,
     })
-  }, [profile, reset])
+  }, [profile, reset, resetSkills])
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
@@ -87,27 +107,32 @@ export function SeekerProfileForm() {
     }
   })
 
-  const saveSkills = async () => {
-    setSkillsError(null)
+  const onSkillsSubmit = handleSkillsSubmit(async (values) => {
+    setSkillsSubmitError(null)
     setAreSkillsSaved(false)
 
     try {
-      const data = await updateSkillsMutation.mutateAsync({ skill_ids: skillIds })
-      setSkillIds(data.skills.map((skill) => skill.id))
+      const data = await updateSkillsMutation.mutateAsync({ skill_ids: values.skill_ids })
+      resetSkills({
+        skill_ids: data.skills.map((skill) => skill.id),
+      })
       setAreSkillsSaved(true)
     } catch (error) {
       const axiosError = error as AxiosError
       const data = axiosError.response?.data
       if (isApiErrorResponse(data)) {
         const skillError = data.errors.find((item) => item.field === "skill_ids")
-        setSkillsError(
-          translateApiErrorMessage(skillError?.message ?? fa.seekerProfile.skillsSaveFailed)
-        )
-      } else {
-        setSkillsError(fa.seekerProfile.skillsSaveFailed)
+        setSkillsFormError("skill_ids", {
+          message: translateApiErrorMessage(
+            skillError?.message ?? fa.seekerProfile.skillsSaveFailed
+          ),
+        })
+        return
       }
+
+      setSkillsSubmitError(fa.seekerProfile.skillsSaveFailed)
     }
-  }
+  })
 
   if (isLoading) {
     return (
@@ -129,13 +154,15 @@ export function SeekerProfileForm() {
 
   return (
     <div className="flex flex-col gap-6">
+      <ProfileCompletenessCard profile={profile} />
+
       <Card className="overflow-hidden border-t-4 border-t-primary">
         <CardHeader>
           <CardTitle>{fa.seekerProfile.formTitle}</CardTitle>
           <CardDescription>{fa.seekerProfile.formDescription}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+          <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
             <div className="space-y-2">
               <Label htmlFor="full_name">{fa.auth.fullName}</Label>
               <Input id="full_name" {...register("full_name")} />
@@ -180,7 +207,7 @@ export function SeekerProfileForm() {
             ) : null}
 
             <Button
-              disabled={updateProfileMutation.isPending || !isDirty}
+              disabled={updateProfileMutation.isPending || !isDirty || isSubmitting}
               type="submit"
             >
               {updateProfileMutation.isPending ? fa.seekerProfile.saving : fa.seekerProfile.save}
@@ -195,22 +222,31 @@ export function SeekerProfileForm() {
           <CardDescription>{fa.seekerProfile.skillsDescription}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <SkillPicker onChange={setSkillIds} value={skillIds} />
-          {skillsError ? <p className="text-sm text-destructive">{skillsError}</p> : null}
-          {areSkillsSaved ? (
-            <p className="text-sm text-success" role="status">
-              {fa.seekerProfile.skillsSaveSuccess}
-            </p>
-          ) : null}
-          <Button
-            disabled={updateSkillsMutation.isPending}
-            onClick={() => void saveSkills()}
-            type="button"
-          >
-            {updateSkillsMutation.isPending
-              ? fa.seekerProfile.skillsSaving
-              : fa.seekerProfile.skillsSave}
-          </Button>
+          <form className="flex flex-col gap-4" noValidate onSubmit={onSkillsSubmit}>
+            <Controller
+              control={skillsControl}
+              name="skill_ids"
+              render={({ field }) => (
+                <SkillPicker onChange={field.onChange} value={field.value} />
+              )}
+            />
+            {skillsErrors.skill_ids ? (
+              <p className="text-sm text-destructive">{skillsErrors.skill_ids.message}</p>
+            ) : null}
+            {skillsSubmitError ? (
+              <p className="text-sm text-destructive">{skillsSubmitError}</p>
+            ) : null}
+            {areSkillsSaved ? (
+              <p className="text-sm text-success" role="status">
+                {fa.seekerProfile.skillsSaveSuccess}
+              </p>
+            ) : null}
+            <Button disabled={updateSkillsMutation.isPending || isSkillsSubmitting} type="submit">
+              {updateSkillsMutation.isPending || isSkillsSubmitting
+                ? fa.seekerProfile.skillsSaving
+                : fa.seekerProfile.skillsSave}
+            </Button>
+          </form>
         </CardContent>
       </Card>
 

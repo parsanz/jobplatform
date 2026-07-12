@@ -1,6 +1,7 @@
 from django.db import transaction
 
 from applications.models import Application, ApplicationStatus, ApplicationStatusHistory
+from reference_data.lookups import get_application_status
 
 
 class StatusTransitionError(Exception):
@@ -34,34 +35,35 @@ def get_allowed_transitions(current_status: str) -> set[str]:
 
 
 def transition_application(*, application: Application, new_status: str, changed_by) -> Application:
-    valid_statuses = {choice for choice, _ in ApplicationStatus.choices}
+    valid_statuses = {choice for choice, _ in ApplicationStatus.choices()}
     if new_status not in valid_statuses:
         raise StatusTransitionError("invalid_status", "Invalid status.")
 
-    if application.status in TERMINAL_STATUSES:
+    current_status = application.status_code
+    if current_status in TERMINAL_STATUSES:
         raise StatusTransitionError(
             "terminal_status",
             "Cannot change status of a finalized application.",
         )
 
-    if new_status == application.status:
+    if new_status == current_status:
         return application
 
-    allowed = get_allowed_transitions(application.status)
+    allowed = get_allowed_transitions(current_status)
     if new_status not in allowed:
         raise StatusTransitionError(
             "invalid_transition",
-            f"Cannot transition from {application.status} to {new_status}.",
+            f"Cannot transition from {current_status} to {new_status}.",
         )
 
     with transaction.atomic():
         from_status = application.status
-        application.status = new_status
-        application.save(update_fields=["status", "updated_at"])
+        application.status = get_application_status(new_status)
+        application.save(update_fields=["status", "updated_at", "updated_by", "row_version"])
         ApplicationStatusHistory.objects.create(
             application=application,
             from_status=from_status,
-            to_status=new_status,
+            to_status=application.status,
             changed_by=changed_by,
         )
 

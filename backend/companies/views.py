@@ -1,12 +1,12 @@
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from companies.models import Company
-from companies.serializers import CompanyProfileSerializer
+from companies.serializers import CompanyProfileSerializer, PublicCompanySerializer
 from core.permissions import IsEmployer
 
 
@@ -51,3 +51,23 @@ class MeCompanyView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class PublicCompanyView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Companies"],
+        summary="Get public company profile",
+        responses={
+            200: PublicCompanySerializer,
+            404: OpenApiResponse(description="Company not found"),
+        },
+    )
+    def get(self, request, company_id):
+        try:
+            company = Company.objects.get(id=company_id)
+        except Company.DoesNotExist:
+            raise NotFound("Company not found.") from None
+
+        return Response(PublicCompanySerializer(company).data)

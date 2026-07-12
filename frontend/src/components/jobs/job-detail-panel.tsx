@@ -5,6 +5,7 @@ import { useState } from "react"
 import { AlertCircle, ArrowLeft, Building2, MapPin } from "lucide-react"
 
 import { ApplyBar } from "@/components/jobs/apply-bar"
+import { AiMatchPanel } from "@/components/jobs/ai-match-panel"
 import { JobDetailSkeleton } from "@/components/jobs/job-skeleton"
 import { JobSkillsBadges } from "@/components/jobs/job-skills-badges"
 import { SaveJobButton } from "@/components/jobs/save-job-button"
@@ -155,6 +156,7 @@ export function JobDetailPanel({ jobId, onBack }: JobDetailPanelProps) {
 
         {activeTab === "job" ? (
           <div className="flex flex-col gap-6">
+            <AiMatchPanel jobId={job.id} />
             <section className="grid gap-3 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
               <div>
                 <p className="text-xs text-muted-foreground">{fa.jobs.specEmploymentType}</p>

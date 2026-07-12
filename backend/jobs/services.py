@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from companies.models import Company
 from jobs.models import Job, JobSkill, JobStatus
+from reference_data.lookups import get_employment_type, get_job_status
 from skills.models import Skill
 
 
@@ -22,8 +23,8 @@ def create_job(
             title=title.strip(),
             description_md=description_md.strip(),
             location=location.strip(),
-            employment_type=employment_type,
-            status=JobStatus.OPEN,
+            employment_type=get_employment_type(employment_type) if employment_type else None,
+            status=get_job_status(JobStatus.OPEN),
             published_at=timezone.now(),
         )
         skills = list(Skill.objects.filter(id__in=skill_ids))
@@ -52,9 +53,9 @@ def update_job(
         if location is not None:
             job.location = location.strip()
         if employment_type is not None:
-            job.employment_type = employment_type
+            job.employment_type = get_employment_type(employment_type) if employment_type else None
         if status is not None:
-            job.status = status
+            job.status = get_job_status(status)
         job.save()
 
         if skill_ids is not None:
@@ -76,10 +77,11 @@ def get_public_jobs_queryset(
     q: str | None = None,
     location: str | None = None,
     skill_id: str | None = None,
+    company_id: str | None = None,
 ) -> QuerySet[Job]:
     queryset = (
-        Job.objects.filter(status=JobStatus.OPEN)
-        .select_related("company")
+        Job.objects.filter(status__code=JobStatus.OPEN)
+        .select_related("company", "status", "employment_type")
         .prefetch_related("job_skills__skill")
     )
 
@@ -97,5 +99,8 @@ def get_public_jobs_queryset(
 
     if skill_id:
         queryset = queryset.filter(job_skills__skill_id=skill_id)
+
+    if company_id:
+        queryset = queryset.filter(company_id=company_id)
 
     return queryset.distinct().order_by("-published_at", "-created_at")

@@ -48,6 +48,17 @@ export function isProfileComplete(profile: SeekerProfile | null): boolean {
   return getProfileCompletenessIssues(profile).length === 0
 }
 
+const PROFILE_COMPLETENESS_ITEMS = 3
+
+export function getProfileCompletenessPercent(profile: SeekerProfile | null): number {
+  if (!profile) {
+    return 0
+  }
+
+  const completed = PROFILE_COMPLETENESS_ITEMS - getProfileCompletenessIssues(profile).length
+  return Math.round((completed / PROFILE_COMPLETENESS_ITEMS) * 100)
+}
+
 export function applicationStatusLabel(status: ApplicationStatus): string {
   return fa.applicationStatus[status]
 }
