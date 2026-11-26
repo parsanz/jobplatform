@@ -7,8 +7,33 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-vazirmatn);
+  /* IRANSansX FaNum is the design font; it is used when installed locally, Vazirmatn otherwise. */
+  --font-sans: "IRANSansXFaNum", "IRANSansX", var(--font-inter), var(--font-vazirmatn), system-ui, sans-serif;
   --font-mono: var(--font-vazirmatn);
+
+  /* iOS system palette (from the Figma "bakar" screens) */
+  --color-ios-blue: var(--ios-blue);
+  --color-ios-blue-deep: var(--ios-blue-deep);
+  --color-ios-green: var(--ios-green);
+  --color-ios-green-deep: var(--ios-green-deep);
+  --color-ios-red: var(--ios-red);
+  --color-ios-red-deep: var(--ios-red-deep);
+  --color-ios-yellow: var(--ios-yellow);
+  --color-label: var(--label);
+  --color-label-secondary: var(--label-secondary);
+  --color-label-tertiary: var(--label-tertiary);
+  --color-label-quaternary: var(--label-quaternary);
+  --color-label-faint: var(--label-faint);
+  --color-grouped: var(--grouped);
+  --color-grouped-soft: var(--grouped-soft);
+  --color-separator: var(--separator);
+  --color-hairline: var(--hairline);
+  --color-ios-fill: var(--ios-fill);
+  --color-ios-fill-strong: var(--ios-fill-strong);
+  --color-tint-blue: var(--tint-blue);
+  --color-tint-green: var(--tint-green);
+  --color-tint-red: var(--tint-red);
+  --color-tint-yellow: var(--tint-yellow);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -52,14 +77,139 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Animatable colour-stop positions for the hero mesh gradient (registered so they interpolate smoothly) */
+@property --mx1 { syntax: "<percentage>"; inherits: false; initial-value: 15%; }
+@property --my1 { syntax: "<percentage>"; inherits: false; initial-value: 10%; }
+@property --mx2 { syntax: "<percentage>"; inherits: false; initial-value: 85%; }
+@property --my2 { syntax: "<percentage>"; inherits: false; initial-value: 20%; }
+@property --mx3 { syntax: "<percentage>"; inherits: false; initial-value: 60%; }
+@property --my3 { syntax: "<percentage>"; inherits: false; initial-value: 75%; }
+@property --mx4 { syntax: "<percentage>"; inherits: false; initial-value: 25%; }
+@property --my4 { syntax: "<percentage>"; inherits: false; initial-value: 65%; }
+
+@theme {
+  --shadow-ios-card: 0 8px 12px rgb(0 0 0 / 0.04), 0 1px 1.5px rgb(0 0 0 / 0.04);
+  --shadow-ios-raised: 0 6px 18px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-ios-float: 0 10px 28px rgb(0 0 0 / 0.12), 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-ios-blue: 0 4px 12px rgb(0 122 255 / 0.24);
+
+  /* Apple's sheet curve and a gentle overshoot for small controls */
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-ios-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --animate-sheet-in: sheet-in 520ms var(--ease-ios) both;
+  --animate-sheet-out: sheet-out 360ms var(--ease-ios) both;
+  --animate-modal-in: modal-in 380ms var(--ease-ios) both;
+  --animate-modal-out: modal-out 220ms ease-in both;
+  --animate-alert-in: alert-in 340ms var(--ease-ios-spring) both;
+  --animate-alert-out: modal-out 180ms ease-in both;
+  --animate-dim-in: dim-in 400ms ease-out both;
+  --animate-dim-out: dim-out 300ms ease-in both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes sheet-in {
+    from {
+      transform: translate3d(0, 100%, 0);
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes sheet-out {
+    from {
+      transform: translate3d(0, var(--sheet-drag, 0px), 0);
+    }
+    to {
+      transform: translate3d(0, 100%, 0);
+    }
+  }
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 16px, 0) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+  @keyframes modal-out {
+    from {
+      opacity: 1;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes alert-in {
+    from {
+      opacity: 0;
+      transform: scale(1.12);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes dim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes dim-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+
 :root {
+  --ios-blue: #007aff;
+  --ios-blue-deep: #0062cc;
+  --ios-green: #34c759;
+  --ios-green-deep: #16a34a;
+  --ios-red: #ff3b30;
+  --ios-red-deep: #d70015;
+  --ios-yellow: #ffb800;
+  --label: #1c1c1e;
+  --label-secondary: #3c3c43;
+  --label-tertiary: #6e6e73;
+  --label-quaternary: #8e8e93;
+  --label-faint: #aeaeb2;
+  --grouped: #f2f2f7;
+  --grouped-soft: #f7f7f9;
+  --separator: #eeeef0;
+  --hairline: #e5e5ea;
+  --ios-fill: rgb(118 118 128 / 0.12);
+  --ios-fill-strong: rgb(120 120 128 / 0.16);
+  --tint-blue: #eaf3ff;
+  --tint-green: #e8f8ec;
+  --tint-red: #fff5f4;
+  --tint-yellow: #fff8e5;
+
   --background: #f4f8ff;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
   --popover: #ffffff;
   --popover-foreground: #0f172a;
-  --primary: #2563eb;
+  --primary: #007aff;
   --primary-foreground: #ffffff;
   --secondary: #e0efff;
   --secondary-foreground: #1e40af;
@@ -143,36 +293,182 @@
   }
   html {
     @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Latin-only snippets (file names, links): Inter with real Latin digits, as in Figma.
+     IRANSansX FaNum would otherwise turn "CV-1405" into Persian digits. */
+  [dir="ltr"]:not(html) {
+    font-family: var(--font-inter), system-ui, sans-serif;
   }
 }
 
 @layer utilities {
-  .page-hero {
-    background: linear-gradient(
-      135deg,
-      var(--surface-tint) 0%,
-      var(--card) 55%,
-      color-mix(in oklch, var(--accent) 14%, var(--card)) 100%
-    );
-    border: 1px solid color-mix(in oklch, var(--primary) 12%, transparent);
+  /* Tactile press feedback used across iOS-style controls */
+  .ios-press {
+    transition:
+      transform 220ms var(--ease-ios),
+      opacity 220ms var(--ease-ios),
+      background-color 200ms ease,
+      box-shadow 220ms var(--ease-ios);
+  }
+  .ios-press:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
-  .brand-gradient-text {
-    background-image: linear-gradient(270deg, var(--primary), var(--accent));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+  .ios-glass {
+    background-color: rgb(255 255 255 / 0.62);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
   }
 
-  .surface-card {
-    @apply rounded-xl border border-primary/10 bg-card shadow-md shadow-primary/5;
+  .ios-material {
+    background-color: rgb(255 255 255 / 0.94);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
   }
 
-  [data-slot="button"][data-variant="default"] {
-    color: var(--primary-foreground);
+  .ios-skeleton {
+    background: linear-gradient(90deg, #ececf0 25%, #f6f6f8 50%, #ececf0 75%);
+    background-size: 200% 100%;
+    @apply animate-shimmer;
   }
 
-  [data-slot="button"][data-variant="default"]:hover {
-    color: var(--primary-foreground);
+  /* Native range inputs restyled as iOS 26 pill thumbs (used in pairs for range sliders) */
+  .ios-range-input {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    margin: 0;
+    pointer-events: none;
+    outline: none;
+  }
+  .ios-range-input::-webkit-slider-runnable-track {
+    height: 24px;
+    background: transparent;
+  }
+  .ios-range-input::-moz-range-track {
+    height: 24px;
+    background: transparent;
+  }
+  .ios-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    width: 38px;
+    height: 24px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.12);
+    cursor: grab;
+    transition: transform 220ms var(--ease-ios-spring), box-shadow 220ms ease;
+  }
+  .ios-range-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 38px;
+    height: 24px;
+    border: 0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.12);
+    cursor: grab;
+  }
+  .ios-range-input:active::-webkit-slider-thumb {
+    transform: scale(1.1);
+    cursor: grabbing;
+  }
+  .ios-range-input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px rgb(0 122 255 / 0.25), 0 4px 12px rgb(0 0 0 / 0.1);
+  }
+
+  /* Living mesh gradient: four colour centres travel on their own paths and periods,
+     so the colours visibly flow without ever looping in an obvious way. */
+  .mesh-gradient {
+    background-color: #d9e4ff;
+    background-image:
+      radial-gradient(at var(--mx1) var(--my1), #7eaaff 0, transparent 58%),
+      radial-gradient(at var(--mx2) var(--my2), #ab9bff 0, transparent 55%),
+      radial-gradient(at var(--mx3) var(--my3), #7fd8ff 0, transparent 55%),
+      radial-gradient(at var(--mx4) var(--my4), #c2b6ff 0, transparent 52%);
+    animation:
+      mesh-a 5.5s ease-in-out infinite alternate,
+      mesh-b 7s ease-in-out infinite alternate,
+      mesh-c 4.5s ease-in-out infinite alternate,
+      mesh-d 8s ease-in-out infinite alternate;
+  }
+  @keyframes mesh-a {
+    0% { --mx1: 0%; --my1: 0%; }
+    50% { --mx1: 60%; --my1: 45%; }
+    100% { --mx1: 100%; --my1: 5%; }
+  }
+  @keyframes mesh-b {
+    0% { --mx2: 100%; --my2: 30%; }
+    50% { --mx2: 35%; --my2: 0%; }
+    100% { --mx2: 5%; --my2: 55%; }
+  }
+  @keyframes mesh-c {
+    0% { --mx3: 80%; --my3: 95%; }
+    50% { --mx3: 10%; --my3: 65%; }
+    100% { --mx3: 90%; --my3: 35%; }
+  }
+  @keyframes mesh-d {
+    0% { --mx4: 10%; --my4: 80%; }
+    50% { --mx4: 95%; --my4: 90%; }
+    100% { --mx4: 50%; --my4: 20%; }
+  }
+  /* very fine film grain keeps big gradients from looking flat or banded */
+  .mesh-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.07;
+    mix-blend-mode: soft-light;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mesh-gradient {
+      animation: none;
+    }
+  }
+
+  /* Staggered fade-up for sections as the screen appears */
+  .ios-enter {
+    animation: ios-enter 700ms var(--ease-ios) both;
+  }
+  @keyframes ios-enter {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .ios-stagger > * {
+    animation: ios-enter 700ms var(--ease-ios) both;
+  }
+  .ios-stagger > *:nth-child(2) { animation-delay: 50ms; }
+  .ios-stagger > *:nth-child(3) { animation-delay: 100ms; }
+  .ios-stagger > *:nth-child(4) { animation-delay: 150ms; }
+  .ios-stagger > *:nth-child(5) { animation-delay: 200ms; }
+  .ios-stagger > *:nth-child(6) { animation-delay: 250ms; }
+  .ios-stagger > *:nth-child(7) { animation-delay: 300ms; }
+  .ios-stagger > *:nth-child(n + 8) { animation-delay: 340ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .ios-enter,
+    .ios-stagger > * {
+      animation: none;
+    }
+  }
+
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ios-press,
+    .ios-press:active:not(:disabled) {
+      transform: none;
+      transition: none;
+    }
   }
 }
+

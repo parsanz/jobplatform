@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
+import { Inter, Vazirmatn } from "next/font/google";
 
 import { AppProviders } from "@/components/providers/app-providers";
 import { AppShell } from "@/components/layout/app-shell";
@@ -9,6 +9,13 @@ import "./globals.css";
 const vazirmatn = Vazirmatn({
   variable: "--font-vazirmatn",
   subsets: ["arabic", "latin"],
+})
+
+// Latin letters and ASCII digits (file names, URLs, "B2B") use Inter, as in the Figma file.
+// Persian text keeps Vazirmatn; numbers meant to look Persian are written with Persian digits.
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
@@ -25,7 +32,7 @@ export default function RootLayout({
     <html
       dir="rtl"
       lang="fa"
-      className={`${vazirmatn.variable} h-full antialiased`}
+      className={`${vazirmatn.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="min-h-screen flex flex-col">
         <AppProviders>

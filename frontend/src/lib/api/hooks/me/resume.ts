@@ -4,8 +4,20 @@ import { apiClient } from "@/lib/api/client"
 import { queryKeys } from "@/lib/api/query-keys"
 import type { SeekerProfile } from "@/lib/validations/seeker-profile"
 
-export async function uploadMeResume(formData: FormData) {
-  const response = await apiClient.post<SeekerProfile>("/me/resume/", formData)
+export type UploadResumeOptions = {
+  onProgress?: (fraction: number) => void
+  signal?: AbortSignal
+}
+
+export async function uploadMeResume(formData: FormData, options: UploadResumeOptions = {}) {
+  const response = await apiClient.post<SeekerProfile>("/me/resume/", formData, {
+    // The client defaults to JSON; multipart lets the browser add the boundary for the file.
+    headers: { "Content-Type": "multipart/form-data" },
+    signal: options.signal,
+    onUploadProgress: (event) => {
+      if (event.total) options.onProgress?.(event.loaded / event.total)
+    },
+  })
   return response.data
 }
 
@@ -20,7 +32,7 @@ export function useUploadMeResumeMutation() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: uploadMeResume,
+    mutationFn: (formData: FormData) => uploadMeResume(formData),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.me.profile(), data)
     },

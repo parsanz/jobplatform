@@ -49,7 +49,7 @@ export const fa = {
     searchQuestion: "دنبال چه شغلی می‌گردید؟",
     scaleJobs: (count: number) => `${count.toLocaleString("fa-IR")} آگهی استخدام`,
     scaleCities: (cities: string) => `در ${cities} شهر`,
-    scaleFallback: "هزاران فرصت شغلی در سراسر ایران",
+    scaleFallback: "هزاران فرصت شغلی در یک‌جا",
     employerPrompt: "کارفرما هستید؟",
     employerLink: "آگهی خود را ثبت کنید",
     searchJobPlaceholder: "عنوان شغل یا شرکت",
@@ -222,7 +222,7 @@ export const fa = {
     copyright: "© ۱۴۰۵ جابینو. تمامی حقوق محفوظ است.",
     tagline: "نسخه اولیه جابینو",
     brandTagline: "جابینو — دستیار شغلی شما",
-    address: "تهران، ایران",
+    address: "تهران",
     links: {
       jobs: "فرصت‌های شغلی",
       signIn: "ورود",

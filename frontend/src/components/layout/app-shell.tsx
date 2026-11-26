@@ -1,10 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Menu, X, Plus } from "lucide-react"
 import { useState } from "react"
 
+import { SeekerTabBar } from "@/components/layout/seeker-tab-bar"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { Button } from "@/components/ui/button"
 import { useLogoutMutation } from "@/lib/api/hooks/auth/logout"
@@ -51,6 +52,11 @@ export function AppShell({ children }: AppShellProps) {
   const isEmployer = sessionUser?.role === "employer"
   const publicNav = isSeeker ? seekerNav : isEmployer ? employerNav : guestNav
   const isAuthenticated = isSeeker || isEmployer
+  const pathname = usePathname()
+  // App-style screens draw their own full-bleed header; on phones they replace the site header.
+  const isAppScreen =
+    pathname === "/seeker" || pathname === "/seeker/profile" || pathname.startsWith("/preview/")
+  const showTabBar = isSeeker || pathname.startsWith("/preview/")
 
   const closeMobileMenu = () => {
     setIsMobileMenuOpen(false)
@@ -76,7 +82,12 @@ export function AppShell({ children }: AppShellProps) {
           {fa.app.skipToContent}
         </a>
 
-        <header className="sticky top-0 z-40 border-b border-primary/15 bg-card/95 shadow-sm shadow-primary/5 backdrop-blur">
+        <header
+          className={cn(
+            "sticky top-0 z-40 border-b border-primary/15 bg-card/95 shadow-sm shadow-primary/5 backdrop-blur",
+            isAppScreen && "max-lg:hidden"
+          )}
+        >
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
             <Link className="text-xl font-bold brand-gradient-text" href="/">
               {fa.app.name}
@@ -171,12 +182,19 @@ export function AppShell({ children }: AppShellProps) {
 
         <main
           id="main-content"
-          className="mx-auto flex w-full max-w-[90rem] flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8"
+          className={cn(
+            "flex w-full flex-1 flex-col",
+            isAppScreen
+              ? "bg-grouped"
+              : "mx-auto max-w-[90rem] px-4 py-6 sm:px-6 sm:py-8",
+            showTabBar && !isAppScreen && "max-lg:pb-28"
+          )}
         >
           {children}
         </main>
 
-        <SiteFooter />
+        {isAppScreen ? null : <SiteFooter />}
+        {showTabBar ? <SeekerTabBar /> : null}
       </div>
   )
 }
