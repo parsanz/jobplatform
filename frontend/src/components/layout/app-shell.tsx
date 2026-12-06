@@ -55,7 +55,10 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname()
   // App-style screens draw their own full-bleed header; on phones they replace the site header.
   const isAppScreen =
-    pathname === "/seeker" || pathname === "/seeker/profile" || pathname.startsWith("/preview/")
+    pathname === "/seeker" ||
+    pathname === "/seeker/profile" ||
+    pathname === "/jobs" ||
+    pathname.startsWith("/preview/")
   const showTabBar = isSeeker || pathname.startsWith("/preview/")
 
   const closeMobileMenu = () => {

@@ -82,10 +82,10 @@ export function ShareSheet({ open, onOpenChange, fullName, url, publicLink, onPu
   return (
     <Sheet onOpenChange={onOpenChange} open={open} title="اشتراک‌گذاری پروفایل">
       <div className="flex flex-col gap-[18px]">
-        <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-gradient-to-b from-[#dcebff] to-grouped px-5 pt-5 pb-[18px]">
+        <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-tint-blue px-5 pt-5 pb-[18px]">
           <div
             className={cn(
-              "rounded-[20px] bg-white p-3 shadow-[0_4px_14px_rgb(0_0_0/0.06)] transition-[filter,opacity] duration-500",
+              "rounded-[20px] bg-white p-3 transition-[filter,opacity] duration-500",
               !publicLink && "opacity-40 blur-[6px]"
             )}
           >

@@ -22,7 +22,13 @@ const tabs: Tab[] = [
     icon: House,
     match: (path) => path === "/seeker" || path.startsWith("/preview/home"),
   },
-  { href: "/jobs", label: "آگهی‌ها", icon: Briefcase, match: (path) => path.startsWith("/jobs") },
+  {
+    href: "/jobs",
+    previewHref: "/preview/jobs",
+    label: "آگهی‌ها",
+    icon: Briefcase,
+    match: (path) => path.startsWith("/jobs") || path.startsWith("/preview/jobs"),
+  },
   {
     href: "/seeker/applications",
     label: "درخواست‌ها",

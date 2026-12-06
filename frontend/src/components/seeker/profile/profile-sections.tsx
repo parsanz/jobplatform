@@ -158,12 +158,12 @@ export function ResumeSection({
         )}
 
         {!readOnly && resume && insightsCount ? (
-          <div className="flex flex-col items-start gap-2.5 rounded-2xl bg-gradient-to-l from-[#f1ebff] to-[#e6f0ff] p-3.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-500">
+          <div className="flex flex-col items-start gap-2.5 rounded-2xl bg-[#f3f0ff] p-3.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-500">
             <div className="flex items-start gap-2">
               <span
                 aria-hidden="true"
                 className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px]"
-                style={{ backgroundImage: "linear-gradient(135deg, #8b5cf6 0%, #007aff 71%)" }}
+                style={{ backgroundColor: "#7f6df2" }}
               >
                 <img alt="" className="size-4" src="/figma/profile/spark.svg" />
               </span>
@@ -282,7 +282,7 @@ function CompanyLogo({ name, logoUrl }: { name: string; logoUrl?: string }) {
     )
   }
   return (
-    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-[13px] bg-gradient-to-br from-[#eef2f8] to-[#e3e8f1] text-[15px] font-normal text-label-tertiary">
+    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-[13px] bg-[#f0f1f5] text-[15px] font-normal text-label-tertiary">
       {name.trim().charAt(0)}
     </span>
   )

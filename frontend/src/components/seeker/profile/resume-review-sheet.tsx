@@ -143,7 +143,7 @@ export function ResumeReviewSheet({ open, onOpenChange, data, projectedPercent, 
           <span
             aria-hidden="true"
             className="flex size-8 shrink-0 items-center justify-center rounded-[10px]"
-            style={{ backgroundImage: "linear-gradient(135deg, #8b5cf6 0%, #007aff 71%)" }}
+            style={{ backgroundColor: "#7f6df2" }}
           >
             <img alt="" className="size-4" src="/figma/profile/spark.svg" />
           </span>

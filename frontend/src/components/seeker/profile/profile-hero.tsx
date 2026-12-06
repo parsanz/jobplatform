@@ -66,7 +66,7 @@ export function ProfileAvatar({ fullName, photoUrl, openToWork, renderCameraButt
   const cameraButton = (
     <button
       aria-label="تغییر عکس پروفایل"
-      className="ios-press absolute top-[67px] left-[82px] inline-flex size-8 items-center justify-center rounded-full border-[2.5px] border-white bg-ios-blue text-white shadow-[0_2px_6px_rgb(0_0_0/0.15)] outline-none hover:bg-[#0a84ff] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
+      className="ios-press absolute top-[67px] left-[82px] inline-flex size-8 items-center justify-center rounded-full border-[2.5px] border-white bg-ios-blue text-white outline-none hover:bg-[#0a84ff] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
       type="button"
     >
       <Camera aria-hidden="true" className="size-4" strokeWidth={2} />
@@ -84,8 +84,8 @@ export function ProfileAvatar({ fullName, photoUrl, openToWork, renderCameraButt
         src="/figma/profile/open-to-work-ring.svg"
       />
       <div
-        className="absolute top-2 left-2 flex size-[88px] items-center justify-center overflow-hidden rounded-full border-[3px] border-white text-[28px] font-semibold text-white"
-        style={{ backgroundImage: "linear-gradient(135deg, #8bb9ff 0%, #2559e0 72%)" }}
+        className="absolute top-2 left-2 flex size-[88px] items-center justify-center overflow-hidden rounded-full border-[3px] border-white text-[28px] font-medium text-ios-blue-deep"
+        style={{ backgroundColor: "#dce8ff" }}
       >
         {photoUrl ? (
           <img alt={fullName} className="size-full object-cover animate-in fade-in-0 zoom-in-95 duration-500" src={photoUrl} />

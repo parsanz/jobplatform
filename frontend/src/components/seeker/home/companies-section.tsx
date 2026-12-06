@@ -68,8 +68,8 @@ export function CompaniesSection({
                 className={cn(
                   "ios-press flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40",
                   on
-                    ? "bg-label font-medium text-white shadow-[0_6px_14px_rgb(0_0_0/0.16)]"
-                    : "bg-white font-normal text-label-secondary shadow-[0_1px_1.5px_rgb(0_0_0/0.04)] hover:text-label"
+                    ? "bg-tint-blue font-medium text-ios-blue shadow-[inset_0_0_0_1px_rgb(0_122_255/0.28)]"
+                    : "bg-white font-normal text-label-secondary shadow-[inset_0_0_0_1px_rgb(0_0_0/0.07)] hover:text-label"
                 )}
                 key={item}
                 onClick={() => setIndustry(item)}
@@ -77,7 +77,7 @@ export function CompaniesSection({
                 type="button"
               >
                 {item}
-                <span className={cn("text-[11px] tabular-nums", on ? "text-white/60" : "text-label-faint")}>{faNumber(count)}</span>
+                <span className={cn("text-[11px] tabular-nums", on ? "text-ios-blue/60" : "text-label-faint")}>{faNumber(count)}</span>
               </button>
             )
           })}
@@ -89,24 +89,14 @@ export function CompaniesSection({
           const followed = following.has(company.id)
           return (
             <article
-              className="relative flex w-[220px] shrink-0 snap-start flex-col overflow-hidden rounded-3xl bg-white shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgb(0_0_0/0.07)] has-[a:active]:scale-[0.985] lg:w-auto"
+              className="relative flex w-[220px] shrink-0 snap-start flex-col overflow-hidden rounded-3xl bg-white shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both has-[a:active]:scale-[0.985] lg:w-auto"
               key={`${industry}-${company.id}`}
               style={{ animationDelay: `${index * 55}ms`, animationDuration: "500ms" }}
             >
-              {/* soft brand-tinted header with a light sheen */}
-              <div
-                aria-hidden="true"
-                className="relative h-[72px]"
-                style={{
-                  backgroundImage: `radial-gradient(120% 140% at 100% 0%, ${company.accent}55 0%, ${company.accent}1f 55%, transparent 100%), linear-gradient(180deg, ${company.accent}14, transparent)`,
-                }}
-              >
-                <div className="absolute inset-0 bg-[url('/figma/profile/hero-pattern.svg')] bg-[length:300px_284px] opacity-50" />
-              </div>
-              <div className="-mt-8 flex flex-1 flex-col gap-3 px-4 pb-4">
+              <div className="flex flex-1 flex-col gap-3 p-4">
                 <span
-                  className="relative inline-flex size-14 items-center justify-center rounded-[18px] border-[3px] border-white text-[20px] font-semibold text-white shadow-[0_6px_14px_rgb(0_0_0/0.1)]"
-                  style={{ backgroundImage: `linear-gradient(135deg, ${company.accent}, ${company.accent}cc)` }}
+                  className="relative inline-flex size-12 items-center justify-center rounded-[14px] text-[18px] font-medium"
+                  style={{ backgroundColor: `${company.accent}17`, color: company.accent }}
                 >
                   {company.name.trim().charAt(0)}
                 </span>
@@ -141,7 +131,7 @@ export function CompaniesSection({
                     aria-pressed={followed}
                     className={cn(
                       "ios-press relative z-10 inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12px] font-medium outline-none transition-[background-color,color] duration-300 focus-visible:ring-2 focus-visible:ring-ios-blue/40",
-                      followed ? "bg-grouped text-label-secondary" : "bg-label text-white hover:bg-[#2c2c2e]"
+                      followed ? "bg-grouped text-label-secondary" : "bg-tint-blue text-ios-blue hover:bg-[#dcebff]"
                     )}
                     onClick={() => toggleFollow(company)}
                     type="button"

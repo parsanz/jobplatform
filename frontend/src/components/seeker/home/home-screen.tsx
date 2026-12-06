@@ -42,11 +42,22 @@ const QUICK_FILTERS: { key: QuickFilter; label: string; icon: string }[] = [
   { key: "full_time", label: "تمام‌وقت", icon: "/figma/home/briefcase-3d.svg" },
 ]
 
-const CATEGORY_ICONS: Record<CategoryKey, string> = {
-  sales: "/figma/home/coins-3d.svg",
-  it: "/figma/home/code-3d.svg",
-  driving: "/figma/home/car-3d.svg",
-  services: "/figma/home/toolbox-3d.svg",
+/** Category tile art: a soft pastel panel per category, with the 3D object rising out of it. */
+const CATEGORY_STYLE: Record<CategoryKey, { icon: string; from: string; to: string; art: string }> = {
+  sales: { icon: "/images/home/categories/sales-megaphone.webp", from: "#fff6f0", to: "#ffe9dc", art: "-bottom-4 w-[148px]" },
+  it: { icon: "/images/home/categories/technology-laptop.webp", from: "#f3f7ff", to: "#e2ecff", art: "-bottom-4 w-[148px]" },
+  driving: {
+    icon: "/images/home/categories/transport-hatchback.webp",
+    from: "#f6f4ff",
+    to: "#e9e5ff",
+    art: "-bottom-7 w-[168px]",
+  },
+  services: {
+    icon: "/images/home/categories/repairs-steel-toolbox.webp",
+    from: "#f1fbf5",
+    to: "#dcf3e6",
+    art: "-bottom-6 w-[160px]",
+  },
 }
 
 function matchesFilter(job: HomeJob, filter: QuickFilter) {
@@ -99,7 +110,7 @@ function SearchCard({ defaultLocation }: { defaultLocation: string }) {
 
   return (
     <form
-      className="flex flex-col gap-2.5 rounded-[28px] bg-white/95 p-3 shadow-[0_10px_30px_rgb(40_60_120/0.08),0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-white/70 backdrop-blur-xl transition-shadow duration-500 ease-ios focus-within:shadow-[0_16px_40px_rgb(0_122_255/0.14),0_1px_2px_rgb(0_0_0/0.04)]"
+      className="flex flex-col gap-2.5 rounded-[28px] bg-white/95 p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_6px_16px_rgb(0_0_0/0.04)] backdrop-blur-xl"
       onSubmit={(event) => {
         event.preventDefault()
         router.push(buildJobsBrowseUrl({ q: query, location, skill_id: "" }))
@@ -137,7 +148,7 @@ function SearchCard({ defaultLocation }: { defaultLocation: string }) {
               className="ios-press flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-grouped ps-3 pe-3.5 text-start outline-none hover:bg-[#ebebf0] focus-visible:ring-2 focus-visible:ring-ios-blue/40 data-[state=open]:bg-[#e6e6ec]"
               type="button"
             >
-              <MapPin aria-hidden="true" className="size-[18px] shrink-0 text-ios-blue" strokeWidth={1.9} />
+              <MapPin aria-hidden="true" className="size-[18px] shrink-0 text-label-tertiary" strokeWidth={1.9} />
               <span className="truncate text-[14px] font-medium text-label">{location || "همه‌ی شهرها"}</span>
               <ChevronDown aria-hidden="true" className="ms-auto size-4 shrink-0 text-label-quaternary" strokeWidth={2.2} />
             </button>
@@ -167,7 +178,7 @@ function SearchCard({ defaultLocation }: { defaultLocation: string }) {
         </DropdownMenu.Root>
 
         <button
-          className="ios-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-ios-blue px-6 text-[14px] font-medium text-white shadow-[0_8px_18px_rgb(0_122_255/0.3)] outline-none hover:bg-[#0a84ff] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
+          className="ios-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-ios-blue px-6 text-[14px] font-medium text-white outline-none hover:bg-[#0a84ff] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
           type="submit"
         >
           جستجو
@@ -194,8 +205,8 @@ function QuickFilters({ active, onToggle }: { active: QuickFilter | null; onTogg
               "ios-press flex shrink-0 snap-start items-center gap-1.5 rounded-full py-1.5 ps-2 pe-3 text-[12px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios",
               "focus-visible:ring-2 focus-visible:ring-ios-blue/40",
               on
-                ? "bg-label font-medium text-white shadow-[0_6px_14px_rgb(0_0_0/0.18)]"
-                : "bg-white font-normal text-label shadow-[0_1px_1.5px_rgb(0_0_0/0.04)] hover:bg-white/80"
+                ? "bg-tint-blue font-medium text-ios-blue shadow-[inset_0_0_0_1px_rgb(0_122_255/0.28)]"
+                : "bg-white font-normal text-label shadow-[inset_0_0_0_1px_rgb(0_0_0/0.07)] hover:bg-[#fafafc]",
             )}
             key={filter.key}
             onClick={() => onToggle(filter.key)}
@@ -222,7 +233,7 @@ function StrengthCard({ strength }: { strength: NonNullable<HomeScreenProps["str
           {next ? `${next.label} تا کارفرماها بیشتر ببیننت` : "همه‌چیز آماده‌ست"}
         </p>
         <Link
-          className="ios-press mt-2 inline-flex h-[34px] items-center rounded-full bg-ios-blue px-3.5 text-[12px] font-medium text-white shadow-ios-blue outline-none hover:bg-[#0a84ff] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
+          className="ios-press mt-2 inline-flex h-[34px] items-center rounded-full bg-grouped px-3.5 text-[12px] font-medium text-label outline-none hover:bg-[#ebebf0] focus-visible:ring-4 focus-visible:ring-ios-blue/30"
           href="/seeker/profile"
         >
           تکمیل پروفایل
@@ -255,7 +266,7 @@ function ApplicationsCard({ overview }: { overview: NonNullable<HomeScreenProps[
         <Link
           className={cn(
             "ios-press flex items-center justify-between gap-3 rounded-2xl p-3 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
-            overview.highlight.tone === "green" ? "bg-tint-green" : "bg-tint-blue"
+            overview.highlight.tone === "green" ? "bg-tint-green" : "bg-tint-blue",
           )}
           href={overview.highlight.href}
         >
@@ -265,7 +276,7 @@ function ApplicationsCard({ overview }: { overview: NonNullable<HomeScreenProps[
               <span
                 className={cn(
                   "text-[13px] font-medium",
-                  overview.highlight.tone === "green" ? "text-[#248a3d]" : "text-ios-blue-deep"
+                  overview.highlight.tone === "green" ? "text-[#248a3d]" : "text-ios-blue-deep",
                 )}
               >
                 {overview.highlight.title}
@@ -334,7 +345,7 @@ function SalaryCard({ insight }: { insight: SalaryInsight }) {
           <span
             className={cn(
               "flex-1 rounded-lg transition-[height,background-color] duration-700 ease-ios",
-              value === peak ? "bg-ios-blue" : "bg-hairline"
+              value === peak ? "bg-ios-blue" : "bg-hairline",
             )}
             key={index}
             style={{ height: `${Math.max(14, (value / peak) * 84)}px`, transitionDelay: `${index * 35}ms` }}
@@ -347,7 +358,8 @@ function SalaryCard({ insight }: { insight: SalaryInsight }) {
         <span className="font-normal text-label-quaternary">{faDigits(role.max)} میلیون</span>
       </div>
       <p className="sr-only">
-        میانگین حقوق {role.label} {faDigits(role.average)} میلیون تومان است، بین {faDigits(role.min)} تا {faDigits(role.max)} میلیون.
+        میانگین حقوق {role.label} {faDigits(role.average)} میلیون تومان است، بین {faDigits(role.min)} تا {faDigits(role.max)}{" "}
+        میلیون.
       </p>
     </IosCard>
   )
@@ -396,7 +408,12 @@ function NotificationsSheet({
                 </span>
               )
               return item.href ? (
-                <Link className="block outline-none hover:opacity-80" href={item.href} key={item.id} onClick={() => onOpenChange(false)}>
+                <Link
+                  className="block outline-none hover:opacity-80"
+                  href={item.href}
+                  key={item.id}
+                  onClick={() => onOpenChange(false)}
+                >
                   {content}
                 </Link>
               ) : (
@@ -455,11 +472,11 @@ export function HomeScreen({
 
   const visibleRecommended = useMemo(
     () => (filter ? recommended.filter((job) => matchesFilter(job, filter)) : recommended),
-    [filter, recommended]
+    [filter, recommended],
   )
   const visibleRecent = useMemo(
     () => (filter ? recent.filter((job) => matchesFilter(job, filter)) : recent).slice(0, 6),
-    [filter, recent]
+    [filter, recent],
   )
   const unread = notifications.some((item) => Date.now() - new Date(item.at).getTime() < 3 * 24 * 3600 * 1000)
   const filterLabel = QUICK_FILTERS.find((item) => item.key === filter)?.label
@@ -556,26 +573,58 @@ export function HomeScreen({
 
                 <section aria-label="دسته‌بندی‌های پرطرفدار" className="order-4 flex flex-col gap-3.5 ios-enter">
                   <SectionHeader href="/jobs" title="دسته‌بندی‌های پرطرفدار" />
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {categories.map((category) => (
-                      <Link
-                        className="group ios-press flex flex-col items-start gap-3.5 rounded-[22px] bg-white p-3.5 shadow-[0_1px_1.5px_rgb(0_0_0/0.03)] outline-none transition-shadow duration-300 hover:shadow-ios-card focus-visible:ring-4 focus-visible:ring-ios-blue/25"
-                        href={buildJobsBrowseUrl({ q: category.query, location: "", skill_id: "" })}
-                        key={category.key}
-                      >
-                        <img
-                          alt=""
-                          className="size-[52px] object-contain transition-transform duration-500 ease-ios-spring group-hover:-translate-y-0.5 group-hover:scale-105"
-                          src={CATEGORY_ICONS[category.key]}
-                        />
-                        <span className="flex flex-col gap-0.5">
-                          <span className="text-[14px] font-medium text-label">{category.label}</span>
-                          <span className="text-[11px] font-normal text-label-quaternary">
-                            {category.count !== undefined ? `${faNumber(category.count)} آگهی` : "مشاهده‌ی آگهی‌ها"}
+                  <div className="grid grid-cols-2 gap-3">
+                    {categories.map((category) => {
+                      const style = CATEGORY_STYLE[category.key]
+                      return (
+                        <Link
+                          className={cn(
+                            "group ios-press relative isolate flex h-[196px] flex-col overflow-hidden rounded-[22px] bg-white p-2 outline-none",
+                            "shadow-[0_1px_1.5px_rgb(0_0_0/0.03)] transition-shadow duration-300 ease-ios",
+                            "hover:shadow-ios-card focus-visible:ring-4 focus-visible:ring-ios-blue/25",
+                          )}
+                          href={buildJobsBrowseUrl({ q: category.query, location: "", skill_id: "" })}
+                          key={category.key}
+                        >
+                          <span className="flex items-start justify-between gap-1 ps-2 pe-1 pt-2">
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                              <span className="truncate text-[15px] leading-5 font-medium tracking-[-0.01em] text-label">
+                                {category.label}
+                              </span>
+                              <span className="text-[12px] leading-4 text-label-tertiary">
+                                {category.count !== undefined ? `${faNumber(category.count)} آگهی` : "مشاهده‌ی آگهی‌ها"}
+                              </span>
+                            </span>
+                            <ChevronLeft
+                              aria-hidden="true"
+                              className="mt-0.5 size-4 shrink-0 text-label-tertiary transition-transform duration-300 ease-ios group-hover:-translate-x-0.5"
+                              strokeWidth={2.25}
+                            />
                           </span>
-                        </span>
-                      </Link>
-                    ))}
+                          {/*
+                            Tinted panel. The object is taller than the panel: it rises freely above the top edge,
+                            but is clipped by the panel's sides and rounded bottom, so it sinks *into* the panel.
+                          */}
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-2 bottom-2 -z-10 h-[96px] rounded-[16px]"
+                            style={{
+                              background: `linear-gradient(180deg, ${style.from} 0%, ${style.to} 100%)`,
+                              clipPath: "inset(-120px 0 0 0 round 0 0 16px 16px)",
+                            }}
+                          >
+                            <img
+                              alt=""
+                              className={cn(
+                                "pointer-events-none absolute left-1/2 max-w-none -translate-x-[46%] object-contain transition-transform duration-500 ease-ios-spring group-hover:-translate-y-1 group-hover:scale-[1.03]",
+                                style.art,
+                              )}
+                              src={style.icon}
+                            />
+                          </span>
+                        </Link>
+                      )
+                    })}
                   </div>
                 </section>
 

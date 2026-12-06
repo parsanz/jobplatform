@@ -185,7 +185,7 @@ export function SheetConfirmButton({
       aria-busy={loading}
       aria-label={label}
       className={cn(
-        "ios-press inline-flex size-11 items-center justify-center rounded-full bg-ios-blue text-white shadow-[0_6px_16px_rgb(0_122_255/0.25)] outline-none",
+        "ios-press inline-flex size-11 items-center justify-center rounded-full bg-ios-blue text-white outline-none",
         "focus-visible:ring-4 focus-visible:ring-ios-blue/30 disabled:bg-hairline disabled:text-label-faint disabled:shadow-none"
       )}
       disabled={disabled || loading}

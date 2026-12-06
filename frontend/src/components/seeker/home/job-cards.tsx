@@ -20,7 +20,7 @@ export function CompanyBadge({ name, size = 50, radius = 14 }: { name: string; s
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center border border-hairline bg-gradient-to-br from-white to-[#eef2f8] font-medium text-label-tertiary shadow-[0_1px_3px_rgb(0_0_0/0.05)]"
+      className="inline-flex shrink-0 items-center justify-center bg-[#f0f1f5] font-medium text-label-tertiary"
       style={{ width: size, height: size, borderRadius: radius, fontSize: size * 0.34 }}
     >
       {name.trim().charAt(0)}
@@ -67,9 +67,9 @@ function QuickApplyButton({ job, applied, onApply }: { job: HomeJob; applied: bo
     <button
       aria-live="polite"
       className={cn(
-        "ios-press inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-4 text-[12px] font-medium whitespace-nowrap text-white outline-none transition-[background-color,width] duration-500 ease-ios",
-        "focus-visible:ring-4 focus-visible:ring-black/15 disabled:pointer-events-none",
-        current === "sent" ? "bg-ios-green-deep" : "bg-label hover:bg-[#2c2c2e]"
+        "ios-press inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-4 text-[12px] font-medium whitespace-nowrap outline-none transition-[background-color,width] duration-500 ease-ios",
+        "focus-visible:ring-4 focus-visible:ring-ios-blue/25 disabled:pointer-events-none",
+        current === "sent" ? "bg-tint-green text-[#248a3d]" : "bg-tint-blue text-ios-blue hover:bg-[#dcebff]"
       )}
       disabled={current !== "idle"}
       onClick={async (event) => {
@@ -104,7 +104,7 @@ export function JobCarouselCard({
   const employment = formatEmploymentType(job.employmentType)
   return (
     <article
-      className="relative flex w-[286px] shrink-0 snap-start flex-col gap-3.5 rounded-3xl bg-white p-4 shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgb(0_0_0/0.07)] has-[a:active]:scale-[0.985] has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-ios-blue/25 lg:w-auto"
+      className="relative flex w-[286px] shrink-0 snap-start flex-col gap-3.5 rounded-3xl bg-white p-4 shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios has-[a:active]:scale-[0.985] has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-ios-blue/25 lg:w-auto"
     >
       <div className="flex items-start justify-between">
         <CompanyBadge name={job.company} />
@@ -159,14 +159,9 @@ export function JobTile({ job, index = 0 }: { job: HomeJob; index?: number }) {
   const fresh = isUrgentPublished(job.publishedAt)
   return (
     <article
-      className="group relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] bg-white p-4 shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgb(0_0_0/0.07)] has-[a:active]:scale-[0.985] has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-ios-blue/25"
+      className="group relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] bg-white p-4 shadow-ios-card transition-[transform,box-shadow] duration-500 ease-ios animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both has-[a:active]:scale-[0.985] has-[a:focus-visible]:ring-4 has-[a:focus-visible]:ring-ios-blue/25"
       style={{ animationDelay: `${index * 50}ms`, animationDuration: "500ms" }}
     >
-      {/* gentle glow that wakes up on hover */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-16 -left-16 size-44 rounded-full bg-[radial-gradient(circle,rgb(0_122_255/0.10),transparent_70%)] opacity-0 transition-opacity duration-700 group-hover:opacity-100"
-      />
       <div className="flex items-start gap-3">
         <CompanyBadge name={job.company} radius={14} size={48} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
