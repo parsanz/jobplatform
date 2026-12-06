@@ -17,10 +17,10 @@ type Tab = {
 const tabs: Tab[] = [
   {
     href: "/seeker",
-    previewHref: "/preview/home",
+    previewHref: "/",
     label: "خانه",
     icon: House,
-    match: (path) => path === "/seeker" || path.startsWith("/preview/home"),
+    match: (path) => path === "/" || path === "/seeker" || path.startsWith("/preview/home"),
   },
   {
     href: "/jobs",
@@ -47,7 +47,8 @@ const tabs: Tab[] = [
 /** Floating iOS 26 style tab bar for job seekers on phones; the active pill glides between tabs. */
 export function SeekerTabBar() {
   const pathname = usePathname()
-  const inPreview = pathname.startsWith("/preview/")
+  // The root currently shows the design home with sample data, so its tabs stay inside the design screens too.
+  const inPreview = pathname === "/" || pathname.startsWith("/preview/")
   const activeIndex = tabs.findIndex((tab) => tab.match(pathname))
 
   return (
