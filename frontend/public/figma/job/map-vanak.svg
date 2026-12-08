@@ -1,0 +1,26 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="318" height="132" viewBox="0 0 318 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Map / &#217;&#136;&#217;&#134;&#218;&#169; (&#216;&#183;&#216;&#177;&#216;&#173;)">
+<g clip-path="url(#clip0_0_11)">
+<path id="Vector" d="M302 0H16C7.16344 0 0 7.16344 0 16V116C0 124.837 7.16344 132 16 132H302C310.837 132 318 124.837 318 116V16C318 7.16344 310.837 0 302 0Z" fill="#EEF1F5"/>
+<path id="Vector_2" d="M196 0C208 20 221.333 34.6667 236 44C253.333 54.6667 280.667 60.6667 318 62V132H252C244 108 231.333 92 214 84C198 77.3333 185.333 66.6667 176 52C169.333 40 168 22.6667 172 0H196Z" fill="#E1EFDF"/>
+<g id="Group">
+<path id="Vector_3" d="M-10 92L330 58" stroke-width="12" stroke-linecap="round" stroke="white"/>
+<path id="Vector_4" d="M118 -10L146 142" stroke-width="10" stroke-linecap="round" stroke="white"/>
+<path id="Vector_5" d="M-10 30L120 20M150 18L330 10" stroke-width="6" stroke-linecap="round" stroke="white"/>
+<path id="Vector_6" d="M40 -10L58 142M250 -10L262 142" stroke-width="6" stroke-linecap="round" stroke="white"/>
+<path id="Vector_7" d="M-10 124L330 112" stroke-width="5" stroke-linecap="round" stroke="white"/>
+</g>
+<path id="Vector_8" d="M-10 92L330 58" stroke-width="3" stroke="#FFD66B" stroke-opacity="0.6"/>
+<g id="Group_2">
+<path id="Vector_9" d="M146 38C137.7 38 131 44.6 131 52.8C131 63.5 146 76 146 76C146 76 161 63.5 161 52.8C161 44.6 154.3 38 146 38Z" fill="#007AFF"/>
+<path id="Vector_10" d="M146 58C149.038 58 151.5 55.5376 151.5 52.5C151.5 49.4624 149.038 47 146 47C142.962 47 140.5 49.4624 140.5 52.5C140.5 55.5376 142.962 58 146 58Z" fill="white"/>
+</g>
+<path id="Vector_11" d="M146 81C150.971 81 155 79.6569 155 78C155 76.3431 150.971 75 146 75C141.029 75 137 76.3431 137 78C137 79.6569 141.029 81 146 81Z" fill="#007AFF" fill-opacity="0.18"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_11">
+<rect width="318" height="132" rx="16" fill="white"/>
+</clipPath>
+</defs>
+</svg>

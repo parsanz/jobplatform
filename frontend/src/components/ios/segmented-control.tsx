@@ -11,7 +11,8 @@ type SegmentedOption<T extends string> = {
 
 type SegmentedControlProps<T extends string> = {
   options: SegmentedOption<T>[]
-  value: T
+  /** null = nothing chosen yet (no thumb), e.g. an unanswered question. */
+  value: T | null
   onValueChange: (value: T) => void
   label: string
   className?: string
@@ -25,10 +26,9 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const groupRef = useRef<HTMLDivElement>(null)
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value)
-  )
+  const foundIndex = options.findIndex((option) => option.value === value)
+  const activeIndex = Math.max(0, foundIndex)
+  const hasValue = foundIndex !== -1
   const count = options.length
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -55,14 +55,17 @@ export function SegmentedControl<T extends string>({
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0.5 rounded-2xl bg-white shadow-[0_3px_5px_rgb(0_0_0/0.08),0_1px_1px_rgb(0_0_0/0.08)] transition-[inset-inline-start] duration-300 ease-ios"
+        className={cn(
+          "absolute inset-y-0.5 rounded-2xl bg-white shadow-[0_3px_5px_rgb(0_0_0/0.08),0_1px_1px_rgb(0_0_0/0.08)] transition-[inset-inline-start,opacity] duration-300 ease-ios",
+          !hasValue && "opacity-0"
+        )}
         style={{
           width: `calc((100% - 4px) / ${count})`,
           insetInlineStart: `calc(2px + ${activeIndex} * (100% - 4px) / ${count})`,
         }}
       />
       {options.map((option, index) => {
-        const isActive = index === activeIndex
+        const isActive = hasValue && index === activeIndex
         return (
           <button
             aria-checked={isActive}
@@ -74,7 +77,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             onClick={() => onValueChange(option.value)}
             role="radio"
-            tabIndex={isActive ? 0 : -1}
+            tabIndex={index === activeIndex ? 0 : -1}
             type="button"
           >
             {option.label}

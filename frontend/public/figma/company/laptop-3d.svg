@@ -1,0 +1,32 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="76.1905" height="70.8571" viewBox="0 0 76.1905 70.8571" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="3D / laptop" filter="url(#filter0_d_0_4)">
+<path id="Vector" d="M55.2381 10.2857H20.9524C18.4276 10.2857 16.381 12.3324 16.381 14.8571V37.7143C16.381 40.239 18.4276 42.2857 20.9524 42.2857H55.2381C57.7628 42.2857 59.8095 40.239 59.8095 37.7143V14.8571C59.8095 12.3324 57.7628 10.2857 55.2381 10.2857Z" fill="url(#paint0_linear_0_4)"/>
+<path id="Vector_2" d="M54.0952 13.7143H22.0952C20.8329 13.7143 19.8095 14.7376 19.8095 16V36.5714C19.8095 37.8338 20.8329 38.8571 22.0952 38.8571H54.0952C55.3576 38.8571 56.3809 37.8338 56.3809 36.5714V16C56.3809 14.7376 55.3576 13.7143 54.0952 13.7143Z" fill="url(#paint1_linear_0_4)"/>
+<path id="Vector_3" d="M19.8095 13.7143H40.3809L27.8095 38.8571H19.8095V13.7143Z" fill="white" fill-opacity="0.25"/>
+<path id="Vector_4" d="M10.6667 44.5714H65.5238L62.0952 52.5714C61.6381 54.0952 60.4952 54.8571 58.6667 54.8571H17.5238C15.6952 54.8571 14.5524 54.0952 14.0952 52.5714L10.6667 44.5714Z" fill="url(#paint2_linear_0_4)"/>
+<path id="Vector_5" d="M42.3809 44.5714H33.8095C33.0205 44.5714 32.381 45.211 32.381 46C32.381 46.789 33.0205 47.4286 33.8095 47.4286H42.3809C43.1699 47.4286 43.8095 46.789 43.8095 46C43.8095 45.211 43.1699 44.5714 42.3809 44.5714Z" fill="#8A919C"/>
+</g>
+<defs>
+<filter id="filter0_d_0_4" x="-4.57143" y="-5.33333" width="85.3333" height="85.3333" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="5.33333"/>
+<feGaussianBlur stdDeviation="5.33333"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_4"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_4" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_0_4" x1="16.381" y1="10.2857" x2="16.381" y2="42.2857" gradientUnits="userSpaceOnUse">
+<stop stop-color="#4A5568"/>
+<stop offset="1" stop-color="#1F2733"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_4" x1="19.8095" y1="13.7143" x2="43.2851" y2="47.8606" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8FD0FF"/>
+<stop offset="1" stop-color="#2F6BFF"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_4" x1="10.6667" y1="44.5714" x2="10.6667" y2="54.8571" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F4F6F9"/>
+<stop offset="1" stop-color="#A9B0BC"/>
+</linearGradient>
+</defs>
+</svg>

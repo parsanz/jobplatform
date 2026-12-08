@@ -9,10 +9,12 @@ type ProgressRingProps = {
   size?: number
   strokeWidth?: number
   label?: string
+  /** Stroke colour of the filled arc (CSS colour). */
+  color?: string
 }
 
 /** Circular progress that fills in smoothly on mount and whenever the value changes. */
-export function ProgressRing({ value, size = 56, strokeWidth = 5.5, label }: ProgressRingProps) {
+export function ProgressRing({ value, size = 56, strokeWidth = 5.5, label, color = "var(--ios-blue)" }: ProgressRingProps) {
   const [shown, setShown] = useState(0)
   const clamped = Math.min(100, Math.max(0, value))
   const radius = (size - strokeWidth) / 2
@@ -41,7 +43,7 @@ export function ProgressRing({ value, size = 56, strokeWidth = 5.5, label }: Pro
           cy={size / 2}
           fill="none"
           r={radius}
-          stroke="var(--ios-blue)"
+          stroke={color}
           strokeDasharray={circumference}
           strokeDashoffset={circumference * (1 - shown / 100)}
           strokeLinecap="round"

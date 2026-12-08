@@ -53,6 +53,8 @@ export type JobsScreenProps = {
   onApply: (job: JobListing) => Promise<void>
   /** Saved-search alerts are local-only; enable just in the design preview. */
   canFollowSearch?: boolean
+  /** Phones open this full page instead of the in-place detail (design preview). */
+  mobileDetailHref?: (job: JobListing) => string
 }
 
 function useIsDesktop() {
@@ -238,6 +240,7 @@ export function JobsScreen({
   useDetail,
   onApply,
   canFollowSearch,
+  mobileDetailHref,
 }: JobsScreenProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -359,6 +362,9 @@ export function JobsScreen({
     if (isDesktop) {
       navigate(filters, id)
       document.getElementById("job-reading-pane")?.scrollTo({ top: 0, behavior: "smooth" })
+    } else if (mobileDetailHref) {
+      const job = listings.find((item) => item.id === id)
+      if (job) router.push(mobileDetailHref(job))
     } else {
       pushedDetail.current = !selected
       navigate(filters, id, selected ? "replace" : "push")
@@ -476,7 +482,7 @@ export function JobsScreen({
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 border-b border-black/[0.05] bg-grouped/80 backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-300 lg:hidden",
-              stuck ? "opacity-100" : "opacity-0"
+              stuck ? "opacity-100" : "opacity-0",
             )}
           />
           <form

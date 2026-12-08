@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import type { EmploymentType } from "@/lib/validations/job-create"
+import { JOB_BASE } from "@/components/job/job-data"
 import { showToast } from "@/stores/toast-store"
 
 import { JobsScreen } from "./jobs-screen"
@@ -426,6 +427,7 @@ export function JobsPreview() {
       capabilities={{ salary: true, experience: true }}
       listings={LISTINGS}
       loading={loading}
+      mobileDetailHref={() => JOB_BASE}
       onApply={onApply}
       seeker={{
         signedIn: true,

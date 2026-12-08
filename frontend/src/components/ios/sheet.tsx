@@ -10,6 +10,8 @@ type SheetProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
+  /** Small second line under the title inside the toolbar, e.g. "مرحله‌ی ۱ از ۲". */
+  subtitle?: string
   /** Shown under the toolbar; also used as the accessible description. */
   description?: string
   /** Trailing toolbar action, e.g. a blue confirm button. */
@@ -20,6 +22,10 @@ type SheetProps = {
   tone?: "material" | "grouped"
   /** Sticky area under the scrolling content (e.g. a primary button). */
   footer?: React.ReactNode
+  /** Where the round close button sits: "start" (default), "end", or "none" (e.g. a back button replaces it). */
+  closeSide?: "start" | "end" | "none"
+  /** Start-side toolbar slot, used when the close button isn't there (e.g. a back button). */
+  leading?: React.ReactNode
 }
 
 const DISMISS_DISTANCE = 120
@@ -33,12 +39,15 @@ export function Sheet({
   open,
   onOpenChange,
   title,
+  subtitle,
   description,
   trailing,
   children,
   className,
   tone = "material",
   footer,
+  closeSide = "start",
+  leading,
 }: SheetProps) {
   const surfaceRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ startY: number; lastY: number; lastT: number; velocity: number } | null>(null)
@@ -88,6 +97,18 @@ export function Sheet({
     setOffset(0, true)
   }
 
+  const closeButton = (
+    <Dialog.Close asChild>
+      <button
+        aria-label="بستن"
+        className="ios-press ios-glass inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-white/70 text-label shadow-ios-raised outline-none hover:bg-white focus-visible:ring-4 focus-visible:ring-ios-blue/25"
+        type="button"
+      >
+        <X aria-hidden="true" className="size-[18px]" strokeWidth={2.2} />
+      </button>
+    </Dialog.Close>
+  )
+
   return (
     <Dialog.Root
       onOpenChange={(next) => {
@@ -126,19 +147,20 @@ export function Sheet({
             >
               <div aria-hidden="true" className="mx-auto h-[5px] w-9 rounded-full bg-[#d1d1d6] md:hidden" />
               <div className="mt-[18px] flex items-center justify-between gap-3 md:mt-3">
-                <Dialog.Close asChild>
-                  <button
-                    aria-label="بستن"
-                    className="ios-press ios-glass inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-white/70 text-label shadow-ios-raised outline-none hover:bg-white focus-visible:ring-4 focus-visible:ring-ios-blue/25"
-                    type="button"
-                  >
-                    <X aria-hidden="true" className="size-[18px]" strokeWidth={2.2} />
-                  </button>
-                </Dialog.Close>
-                <Dialog.Title className="truncate text-center text-[17px] font-semibold text-label">
-                  {title}
-                </Dialog.Title>
-                <div className="flex size-11 shrink-0 items-center justify-center">{trailing}</div>
+                {closeSide === "start" ? (
+                  closeButton
+                ) : (
+                  <div className="flex size-11 shrink-0 items-center justify-center">{leading}</div>
+                )}
+                <div className="flex min-w-0 flex-col items-center">
+                  <Dialog.Title className="truncate text-center text-[17px] font-semibold text-label">{title}</Dialog.Title>
+                  {subtitle ? <p className="text-[11px] leading-[17px] font-normal text-label-quaternary">{subtitle}</p> : null}
+                </div>
+                {closeSide === "end" ? (
+                  closeButton
+                ) : (
+                  <div className="flex size-11 shrink-0 items-center justify-center">{trailing}</div>
+                )}
               </div>
               {description ? (
                 <Dialog.Description className="mt-[18px] text-center text-[13px] font-normal text-label-tertiary">
@@ -156,9 +178,7 @@ export function Sheet({
             >
               {children}
             </div>
-            {footer ? (
-              <div className="shrink-0 px-3 pt-2 pb-[max(22px,env(safe-area-inset-bottom))]">{footer}</div>
-            ) : null}
+            {footer ? <div className="shrink-0 px-3 pt-2 pb-[max(22px,env(safe-area-inset-bottom))]">{footer}</div> : null}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
