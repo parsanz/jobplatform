@@ -459,6 +459,118 @@
     }
   }
 
+  /* Rows that leave a list fold away smoothly instead of jumping (grid 1fr → 0fr + fade). */
+  .ios-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 420ms var(--ease-ios),
+      opacity 260ms var(--ease-ios),
+      transform 420ms var(--ease-ios);
+  }
+  .ios-collapse > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ios-collapse[data-collapsed="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: scale(0.98);
+    pointer-events: none;
+  }
+
+  /* Bars that rise from the bottom edge when they become relevant (selection, sticky actions). */
+  .ios-rise {
+    transition:
+      transform 460ms var(--ease-ios),
+      opacity 300ms var(--ease-ios);
+  }
+  .ios-rise[data-shown="false"] {
+    transform: translate3d(0, 110%, 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Progress fills grow from the reading start (right in RTL). */
+  .ios-fill-bar {
+    transform-origin: right center;
+    animation: ios-fill 900ms var(--ease-ios) 200ms both;
+  }
+  @keyframes ios-fill {
+    from {
+      transform: scaleX(0.001);
+    }
+  }
+
+  /* Success marks land with a soft spring. */
+  .ios-pop {
+    animation: ios-pop 620ms var(--ease-ios-spring) 120ms both;
+  }
+  @keyframes ios-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+  .ios-draw {
+    stroke-dasharray: 30;
+    animation: ios-draw 420ms var(--ease-ios) 420ms both;
+  }
+  @keyframes ios-draw {
+    from {
+      stroke-dashoffset: 30;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* A screen that replaces another in place (view switches, segmented tabs). */
+  .ios-swap {
+    animation: ios-swap 460ms var(--ease-ios) both;
+  }
+  @keyframes ios-swap {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+  }
+
+  /* Live "working" dot for the scanning state */
+  .ios-pulse {
+    animation: ios-pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes ios-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ios-collapse,
+    .ios-rise {
+      transition-property: opacity, grid-template-rows;
+      transition-duration: 200ms;
+    }
+    .ios-collapse[data-collapsed="true"],
+    .ios-rise[data-shown="false"] {
+      transform: none;
+    }
+    .ios-fill-bar,
+    .ios-pop,
+    .ios-draw,
+    .ios-swap,
+    .ios-pulse {
+      animation: ios-fade 200ms ease-out both;
+    }
+  }
+  @keyframes ios-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
   .pb-safe {
     padding-bottom: max(env(safe-area-inset-bottom), 0px);
   }

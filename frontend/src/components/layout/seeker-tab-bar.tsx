@@ -31,9 +31,10 @@ const tabs: Tab[] = [
   },
   {
     href: "/seeker/applications",
+    previewHref: "/preview/applications",
     label: "درخواست‌ها",
     icon: FileText,
-    match: (path) => path.startsWith("/seeker/applications"),
+    match: (path) => path.startsWith("/seeker/applications") || path.startsWith("/preview/applications"),
   },
   {
     href: "/seeker/profile",
