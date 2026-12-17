@@ -271,7 +271,7 @@ export function DetailFrame({
       <div
         aria-hidden={!collapsed}
         className={cn(
-          "ios-material fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)] transition-[opacity,translate] duration-300 ease-ios",
+          "ios-material fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)] lg:hidden transition-[opacity,translate] duration-300 ease-ios",
           collapsed ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0",
         )}
         inert={!collapsed}

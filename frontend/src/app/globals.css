@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* IRANSansX FaNum is the design font; it is used when installed locally, Vazirmatn otherwise. */
-  --font-sans: "IRANSansXFaNum", "IRANSansX", var(--font-inter), var(--font-vazirmatn), system-ui, sans-serif;
+  /* IRANSansX FaNum is the design font, bundled from src/app/fonts; Vazirmatn is only a fallback. */
+  --font-sans: var(--font-iransans), "IRANSansXFaNum", "IRANSansX", var(--font-inter), var(--font-vazirmatn), system-ui, sans-serif;
   --font-mono: var(--font-vazirmatn);
 
   /* iOS system palette (from the Figma "bakar" screens) */
@@ -596,6 +596,13 @@
   @media (prefers-reduced-motion: reduce) {
     .ios-shake {
       animation: ios-fade 200ms ease-out both;
+    }
+  }
+
+  /* App-style screens run under the floating desktop header: their backdrop reaches the top edge, the content starts below it. */
+  @media (min-width: 64rem) {
+    .app-screen > :first-child {
+      padding-top: 88px;
     }
   }
 

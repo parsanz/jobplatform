@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { Menu, X, Plus } from "lucide-react"
 import { useState } from "react"
 
+import { DesktopHeader } from "@/components/layout/desktop-header"
 import { SeekerTabBar } from "@/components/layout/seeker-tab-bar"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { Button } from "@/components/ui/button"
@@ -90,8 +91,8 @@ export function AppShell({ children }: AppShellProps) {
 
         <header
           className={cn(
-            "sticky top-0 z-40 border-b border-primary/15 bg-card/95 shadow-sm shadow-primary/5 backdrop-blur",
-            isAppScreen && "max-lg:hidden"
+            "sticky top-0 z-40 border-b border-primary/15 bg-card/95 shadow-sm shadow-primary/5 backdrop-blur lg:hidden",
+            isAppScreen && "hidden"
           )}
         >
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
@@ -186,13 +187,19 @@ export function AppShell({ children }: AppShellProps) {
           ) : null}
         </header>
 
+        <DesktopHeader
+          onLogout={() => void handleLogout()}
+          pathname={pathname}
+          role={isEmployer ? "employer" : isSeeker || pathname.startsWith("/preview/") ? "seeker" : "guest"}
+        />
+
         <main
           id="main-content"
           className={cn(
             "flex w-full flex-1 flex-col",
             isAppScreen
-              ? "bg-grouped"
-              : "mx-auto max-w-[90rem] px-4 py-6 sm:px-6 sm:py-8",
+              ? "app-screen bg-grouped"
+              : "mx-auto max-w-[90rem] px-4 py-6 sm:px-6 sm:py-8 lg:pt-28",
             showTabBar && !isAppScreen && "max-lg:pb-28"
           )}
         >
