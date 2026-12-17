@@ -61,7 +61,7 @@ export function AppShell({ children }: AppShellProps) {
     pathname === "/jobs" ||
     pathname.startsWith("/preview/")
   // Pushed detail screens with their own bottom action bar hide the tab bar, like iOS.
-  const hasOwnBottomBar = ["/preview/job", "/preview/application", "/preview/picks"].includes(pathname)
+  const hasOwnBottomBar = ["/preview/job", "/preview/application", "/preview/picks", "/preview/login"].includes(pathname)
   const showTabBar = !hasOwnBottomBar && (isSeeker || pathname === "/" || pathname.startsWith("/preview/"))
 
   const closeMobileMenu = () => {

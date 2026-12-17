@@ -26,6 +26,8 @@ type SheetProps = {
   closeSide?: "start" | "end" | "none"
   /** Start-side toolbar slot, used when the close button isn't there (e.g. a back button). */
   leading?: React.ReactNode
+  /** Keep the title for screen readers only, when the content carries its own heading. */
+  hideTitle?: boolean
 }
 
 const DISMISS_DISTANCE = 120
@@ -48,6 +50,7 @@ export function Sheet({
   footer,
   closeSide = "start",
   leading,
+  hideTitle = false,
 }: SheetProps) {
   const surfaceRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ startY: number; lastY: number; lastT: number; velocity: number } | null>(null)
@@ -153,7 +156,11 @@ export function Sheet({
                   <div className="flex size-11 shrink-0 items-center justify-center">{leading}</div>
                 )}
                 <div className="flex min-w-0 flex-col items-center">
-                  <Dialog.Title className="truncate text-center text-[17px] font-semibold text-label">{title}</Dialog.Title>
+                  <Dialog.Title
+                    className={cn("truncate text-center text-[17px] font-semibold text-label", hideTitle && "sr-only")}
+                  >
+                    {title}
+                  </Dialog.Title>
                   {subtitle ? <p className="text-[11px] leading-[17px] font-normal text-label-quaternary">{subtitle}</p> : null}
                 </div>
                 {closeSide === "end" ? (
