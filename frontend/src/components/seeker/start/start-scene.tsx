@@ -1,0 +1,392 @@
+"use client"
+/* eslint-disable @next/next/no-img-element -- static design assets exported from Figma */
+
+import { useMemo, useRef, useSyncExternalStore } from "react"
+
+import { faDigits, faNumber } from "@/lib/format/fa"
+import { cn } from "@/lib/utils"
+
+import { CompanyLogo } from "./start-logos"
+
+import { COMMUTE_STEPS, DENSITY, MAP_ZOOM, RING_METERS, offsetBy, planeToMap, type Commute, type LngLat, type Role } from "./start-data"
+import type { Listing } from "./start-listing"
+import { PLACES, TRIP_LABEL, countAround, distance, placeName, tripFrom } from "./start-world"
+import { TehranMap, type Camera, type MapAnchor } from "./tehran-map"
+
+const A = "/figma/start"
+const BEARING = -18
+/** Closer in = steeper look, farther out = more of a bird's-eye view. */
+const TILT: Record<Commute, number> = { 5: 60, 15: 56, 30: 52, 45: 48 }
+/** A point this close to home is still «home». */
+const HOME_RADIUS = 250
+
+const BUBBLE_SHADOW = "shadow-[0_8px_16px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.06)]"
+const LABEL_SHADOW = "shadow-[0_8px_24px_rgb(0_0_0/0.04),0_1px_3px_rgb(0_0_0/0.04)]"
+
+export type ScreenPadding = { top: number; bottom: number; left: number; right: number }
+
+/** The top-down camera the results screens open on, so the hand-off between the two maps is seamless. */
+export function flatCamera(center: LngLat, commute: Commute): Camera {
+  return { center, zoom: MAP_ZOOM[commute] + 0.1, pitch: 0, bearing: 0 }
+}
+
+/** Is `focus` a place of its own (not just home)? */
+export function isAway(home: LngLat, focus: LngLat | null): focus is LngLat {
+  return focus !== null && distance(home, focus) > HOME_RADIUS
+}
+
+/** The place in focus: its name, what it holds and how far it is from home. */
+export function describePlace(home: LngLat, at: LngLat, role: Role, commute: Commute) {
+  return { name: placeName(at), count: countAround(at, role, commute), trip: tripFrom(home, at) }
+}
+
+type SceneProps = {
+  role: Role
+  commute: Commute
+  home: LngLat
+  /** Where the user has panned or tapped to; null = home. */
+  focus: LngLat | null
+  listings: Listing[]
+  /** When searching: frame all these results at once. */
+  fitTo: LngLat[] | null
+  selected: string | null
+  /** Screen space covered by the hero (top) and the sheet / side panel, so the camera frames the open part. */
+  padding: ScreenPadding
+  /** True while the camera is still travelling to the neighbourhood (first visit or a new area). */
+  intro: boolean
+  /** Levelling out on the way to the results, or pulling away to the plain list. */
+  leaving: "results" | "list" | null
+  recenterKey: number
+  onSelect: (id: string) => void
+  onArrive: () => void
+  onUserMove: () => void
+  onExplore: (at: LngLat, tapped: boolean) => void
+  onShowHere: () => void
+}
+
+/**
+ * «کار نزدیک تو» on the real map of Tehran. Home (blue, like every map app) sits inside the commute ring;
+ * every opening is an orange Karjoor pin whose card lives in the sheet below: swipe the cards and the pin
+ * lights up, tap a pin and its card comes forward. Pan anywhere or tap a spot to see what that place holds.
+ */
+export function CityScene({
+  role,
+  commute,
+  home,
+  focus,
+  listings,
+  fitTo,
+  selected,
+  padding,
+  intro,
+  leaving,
+  recenterKey,
+  onSelect,
+  onArrive,
+  onUserMove,
+  onExplore,
+  onShowHere,
+}: SceneProps) {
+  // A wide screen has room to come closer, so the ring keeps the same presence as on a phone.
+  const boost = useSyncExternalStore(
+    subscribeWide,
+    () => (window.matchMedia(WIDE).matches ? 0.6 : 0),
+    () => 0
+  )
+  const away = isAway(home, focus)
+  const center = away ? focus : home
+
+  // First arrival is a dive; later trips across the city are flights.
+  const landedOnce = useRef(false)
+  const arrive = () => {
+    landedOnce.current = true
+    onArrive()
+  }
+
+  const fitKey = fitTo ? fitTo.map((at) => at.join(",")).join("|") : ""
+  const fit = useMemo(
+    () => (fitTo && fitTo.length > 0 ? frame(fitTo, fitPadding(padding)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fitKey, padding]
+  )
+
+  const camera: Camera = useMemo(() => {
+    if (leaving === "results") return flatCamera(center, commute)
+    if (fit && !leaving) return { center: fit.center, zoom: fit.zoom, pitch: 24, bearing: BEARING, padding: fitPadding(padding) }
+    if (leaving === "list") return { center, zoom: MAP_ZOOM[commute] - 1.6 + boost, pitch: 0, bearing: 0, padding }
+    return { center, zoom: MAP_ZOOM[commute] - 0.25 + boost, pitch: TILT[commute], bearing: BEARING, padding }
+  }, [boost, center, commute, fit, leaving, padding])
+
+  const move = intro ? (landedOnce.current ? "fly" : "dive") : "ease"
+  const duration = intro ? undefined : leaving === "results" ? 620 : leaving === "list" ? 560 : 1000
+  const settled = !intro && !leaving
+
+  const heatPoints = useMemo(() => scatter(center), [center])
+  const anchors: MapAnchor[] = []
+
+  // Place names (quiet), except the ones under «you» and under the focus.
+  for (const label of PLACES) {
+    if (distance(label.at, home) < 420 || (away && distance(label.at, focus) < 420)) continue
+    anchors.push({
+      id: `label-${label.name}`,
+      at: label.at,
+      z: 0,
+      collide: 100 + (label.landmark ? 0 : 20),
+      children: (
+        <span
+          className={cn(
+            "map-label block w-max -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] leading-none",
+            label.landmark ? "font-semibold text-label-secondary" : "font-medium text-label-tertiary"
+          )}
+          data-label="true"
+          data-shown={settled}
+        >
+          {label.name}
+        </span>
+      ),
+    })
+  }
+
+  // You (home)
+  anchors.push({
+    id: "you",
+    at: home,
+    z: 2,
+    children: (
+      <div className="absolute -left-8 -top-8 size-16">
+        <img alt="" className="city-radar absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
+        <img alt="" className="absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
+        <img alt="" className="absolute left-[15px] top-[15px] size-[34px] max-w-none" src={`${A}/you-ring.svg`} />
+        <img
+          alt=""
+          className="city-you absolute left-[21px] top-[21px] size-[22px] max-w-none"
+          data-intro={intro}
+          src={`${A}/you-dot.svg`}
+        />
+      </div>
+    ),
+  })
+
+  // Minute label on the near edge of the chosen ring (around home)
+  for (const step of COMMUTE_STEPS) {
+    const active = step === commute && settled && !fit
+    anchors.push({
+      id: `ring-${step}`,
+      at: nearEdge(home, RING_METERS[step]),
+      z: 3,
+      children: (
+        <span
+          className={cn(
+            "block w-max -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[10px] bg-ios-blue px-2 py-0.5 text-[11px] leading-[1.5] font-semibold text-white",
+            "transition-[opacity,transform] duration-500 ease-out-expo",
+            LABEL_SHADOW,
+            active ? "scale-100 opacity-100 delay-500" : "scale-90 opacity-0"
+          )}
+        >
+          {faDigits(step)} دقیقه
+        </span>
+      ),
+    })
+  }
+
+  // Openings (or people): orange Karjoor pins, rising in a ripple from the centre
+  listings.forEach((item, index) => {
+    const active = item.id === selected
+    const delay = `${160 + Math.round(distance(item.at, center) * 0.4)}ms`
+    anchors.push({
+      id: item.id,
+      at: item.at,
+      z: active ? 6 : 4,
+      depth: true,
+      collide: active ? -1 : 1 + index,
+      children: (
+        <PinSlot active={active} delay={delay} shown={settled}>
+          <button
+            aria-label={
+              item.kind === "job" ? `${item.role}، ${item.company}، ${faDigits(item.trip.minutes)} دقیقه` : `${item.people} ${item.role}`
+            }
+            aria-pressed={active}
+            className={cn(
+              "ios-press pointer-events-auto flex items-center gap-1.5 rounded-[18px] py-1 ps-1 pe-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+              "transition-[background-color,color,transform] duration-300 ease-out-expo",
+              BUBBLE_SHADOW,
+              active ? "scale-[1.06] bg-brand-navy text-white" : "bg-white text-label"
+            )}
+            onClick={() => onSelect(item.id)}
+            tabIndex={settled ? 0 : -1}
+            type="button"
+          >
+            {item.kind === "job" ? (
+              <CompanyLogo name={item.company} size={28} />
+            ) : (
+              <span className={cn("flex size-7 items-center justify-center rounded-full", active ? "bg-white/20" : "bg-[#eef0fb]")}>
+                <img alt="" className={cn("size-4", active && "brightness-0 invert")} src={`${A}/people-nearby.svg`} />
+              </span>
+            )}
+            <span className="flex flex-col items-start whitespace-nowrap leading-[1.5]">
+              <span className="text-[12px] font-semibold">{item.kind === "job" ? item.role : `${faNumber(item.people)} ${item.role}`}</span>
+              <span className={cn("text-[10px]", active ? "text-white/85" : "text-label-secondary")}>
+                {item.kind === "job" ? `${faDigits(item.trip.minutes)} دقیقه` : "آماده‌ی کار"}
+              </span>
+            </span>
+          </button>
+        </PinSlot>
+      ),
+    })
+  })
+
+  // «Here»: the spot you went to, named, with what it holds and how far it is from home
+  if (away) {
+    const here = describePlace(home, focus, role, commute)
+    anchors.push({
+      id: "here",
+      at: focus,
+      z: 7,
+      collide: -2,
+      children: (
+        <>
+          <span className="here-dot absolute -left-[7px] -top-[7px] size-3.5 rounded-full border-[3px] border-white bg-brand-navy shadow-[0_1px_4px_rgb(0_0_0/0.25)]" />
+          <div className="map-stand pb-3">
+            <div className="city-pin" data-label="true" data-shown={settled} key={`${focus[0]},${focus[1]}`}>
+              <button
+                className={cn(
+                  "ios-press pointer-events-auto flex flex-col items-center rounded-[18px] bg-white/92 px-3.5 py-2 backdrop-blur-[8px] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+                  LABEL_SHADOW
+                )}
+                onClick={onShowHere}
+                tabIndex={settled ? 0 : -1}
+                type="button"
+              >
+                <span className="whitespace-nowrap text-[14px] leading-[1.4] font-semibold text-label">{here.name}</span>
+                <span className="whitespace-nowrap text-[11px] leading-[1.5] text-label-secondary">
+                  {faNumber(here.count)} {role === "seeker" ? "فرصت" : "نفر"} • {faDigits(here.trip.minutes)} دقیقه{" "}
+                  {TRIP_LABEL[here.trip.mode]}
+                </span>
+              </button>
+            </div>
+          </div>
+        </>
+      ),
+    })
+  }
+
+  return (
+    <TehranMap
+      anchors={anchors}
+      attribution={false}
+      camera={camera}
+      className="inset-0"
+      duration={duration}
+      heat={{ points: heatPoints, visible: role === "employer" && settled }}
+      initial={{ center: home, zoom: MAP_ZOOM[15] - 2.4 + boost, pitch: 0, bearing: 0, padding }}
+      move={move}
+      onArrive={arrive}
+      onExplore={onExplore}
+      onUserMove={onUserMove}
+      recenterKey={recenterKey}
+      rings={{
+        center: home,
+        // A city-wide search isn't about the commute, so the reach rings step aside.
+        guides: fit ? [] : COMMUTE_STEPS.map((step) => RING_METERS[step]),
+        active: intro || fit ? 0 : RING_METERS[commute],
+        organic: true,
+      }}
+    />
+  )
+}
+
+/** Ground shadow + standing pin (bubble, white stem, orange base); a crowded pin rests as a small orange dot. */
+export function PinSlot({
+  shown,
+  active = false,
+  delay,
+  children,
+}: {
+  shown: boolean
+  active?: boolean
+  delay: string
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      <img
+        alt=""
+        className="city-shadow pointer-events-none left-0 top-0 size-[46px] max-w-none opacity-50"
+        data-shown={shown}
+        src={`${A}/pin-shadow.svg`}
+        style={{ transitionDelay: delay }}
+      />
+      <span
+        aria-hidden="true"
+        className="city-dot pointer-events-none left-0 top-0 size-2.5 rounded-full border-2 border-white bg-brand-navy"
+        data-shown={false}
+        style={{ transitionDelay: delay }}
+      />
+      <div className="map-stand">
+        <div className="city-pin flex flex-col items-center" data-label="true" data-shown={shown} style={{ transitionDelay: delay }}>
+          {children}
+          <span className={cn("city-stem h-[20px] w-0.5", active ? "bg-brand-navy" : "bg-white")} />
+          <span
+            className={cn(
+              "size-2.5 rounded-full border-2 border-white bg-brand-navy shadow-[0_1px_3px_rgb(0_0_0/0.2)] transition-transform duration-300",
+              active && "scale-125"
+            )}
+          />
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** Deterministic «people» points around the heat spots, so the heatmap looks the same on every visit. */
+export function scatter(center: LngLat): LngLat[] {
+  let seed = 7
+  const random = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  const points: LngLat[] = []
+  for (const spot of DENSITY) {
+    const middle = planeToMap(center, spot.x, spot.y)
+    const spread = spot.size * 2.2
+    for (let i = 0; i < 40; i++) {
+      const r = Math.sqrt(-2 * Math.log(random() || 0.01)) * spread * 0.5
+      const angle = random() * Math.PI * 2
+      points.push(offsetBy(middle, Math.cos(angle) * r, Math.sin(angle) * r))
+    }
+  }
+  return points
+}
+
+/** Pins stand above their spot, so a framed search leaves room for the tallest bubble on top. */
+function fitPadding(padding: ScreenPadding): ScreenPadding {
+  return { ...padding, top: padding.top + 60, left: padding.left + 24, right: padding.right + 24 }
+}
+
+/** A camera that shows every point: centred on them, zoomed so the farthest one still fits the open map area. */
+function frame(points: LngLat[], padding: ScreenPadding) {
+  const lng = points.reduce((sum, at) => sum + at[0], 0) / points.length
+  const lat = points.reduce((sum, at) => sum + at[1], 0) / points.length
+  const center: LngLat = [lng, lat]
+  const radius = Math.max(250, ...points.map((at) => distance(at, center)))
+  // The map may sit in a card, so measure the map itself rather than the window.
+  const box = typeof document === "undefined" ? null : document.querySelector<HTMLElement>(".jobino-map")
+  const width = (box?.clientWidth ?? 390) - padding.left - padding.right
+  const height = (box?.clientHeight ?? 600) - padding.top - padding.bottom
+  const metresPerPixel = (radius * 1.45) / Math.max(90, Math.min(width, height) / 2 - 20)
+  const zoom = Math.log2((78271.5 * Math.cos((lat * Math.PI) / 180)) / metresPerPixel)
+  return { center, zoom: Math.min(15, Math.max(11.5, zoom)) }
+}
+
+const WIDE = "(min-width: 1024px)"
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+
+/** The point of a ring nearest the viewer (bottom of the screen), whatever way the map is turned. */
+function nearEdge(center: LngLat, radius: number): LngLat {
+  const azimuth = ((BEARING + 180) * Math.PI) / 180
+  return offsetBy(center, Math.sin(azimuth) * radius, Math.cos(azimuth) * radius)
+}

@@ -148,8 +148,8 @@ export function DesktopHeader({ pathname, role, onLogout }: { pathname: string; 
             : "shadow-[0_6px_20px_rgb(0_0_0/0.04),0_1px_2px_rgb(0_0_0/0.03)]"
         )}
       >
-        <Link aria-label="جابینو، صفحه‌ی اصلی" className="justify-self-start rounded-lg outline-none focus-visible:ring-4 focus-visible:ring-ios-blue/25" href="/">
-          <img alt="" className="h-[30px] w-[92px]" src="/figma/login/wordmark.svg" />
+        <Link aria-label="کارجور، صفحه‌ی اصلی" className="justify-self-start rounded-lg outline-none focus-visible:ring-4 focus-visible:ring-ios-blue/25" href="/">
+          <img alt="" className="h-8 w-auto" height={32} src="/brand/karjoor-logo.png" width={80} />
         </Link>
 
         <nav aria-label="ناوبری اصلی" className="flex items-center gap-0.5">

@@ -34,6 +34,11 @@
   --color-tint-green: var(--tint-green);
   --color-tint-red: var(--tint-red);
   --color-tint-yellow: var(--tint-yellow);
+  /* Karjoor brand (logo): orange for jobs on the map, navy for the magnifier */
+  --color-brand: #f9431d;
+  --color-brand-deep: #d9360f;
+  --color-brand-navy: #1d2580;
+  --color-tint-brand: #fff1ec;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -96,6 +101,8 @@
   /* Apple's sheet curve and a gentle overshoot for small controls */
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-ios-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Long, decisive deceleration for camera moves and things settling into place */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-sheet-in: sheet-in 520ms var(--ease-ios) both;
   --animate-sheet-out: sheet-out 360ms var(--ease-ios) both;
@@ -320,6 +327,22 @@
     border: 1px solid rgb(255 255 255 / 0.85);
     -webkit-backdrop-filter: blur(14px) saturate(180%);
     backdrop-filter: blur(14px) saturate(180%);
+  }
+
+  /* Liquid Glass for things floating over the map: frosted, a bright top edge, soft lift. */
+  .liquid-glass {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.66));
+    border: 1px solid rgb(255 255 255 / 0.75);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 12px 32px rgb(0 0 0 / 0.12),
+      0 0 1px rgb(0 0 0 / 0.08);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+  /* Controls inside glass: a translucent grey fill that tints with what's behind. */
+  .glass-fill {
+    background-color: rgb(120 120 128 / 0.12);
   }
 
   .ios-material {
@@ -619,3 +642,246 @@
   }
 }
 
+
+/* ---------- Start screen: the tilted «your city» scene (src/components/seeker/start) ---------- */
+/* Registered so the camera can glide: pins read the same values to stay upright and the same size. */
+@property --city-zoom { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --city-tilt { syntax: "<angle>"; inherits: true; initial-value: 58deg; }
+@property --city-spin { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+
+@layer utilities {
+  /* Camera: one curve for every move (tilt in, zoom with the commute, level out to the results). */
+  .city-plane {
+    transform-style: preserve-3d;
+    transform: rotateX(var(--city-tilt)) rotateZ(var(--city-spin)) scale(var(--city-zoom));
+    transition:
+      --city-zoom 1000ms var(--ease-out-expo),
+      --city-tilt 1300ms var(--ease-out-expo),
+      opacity 600ms var(--ease-out-expo);
+    will-change: transform;
+  }
+
+  /* Anything standing on the ground (pins, ring labels) faces the camera whatever the tilt, turn or zoom. */
+  .city-stand {
+    position: absolute;
+    transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotateZ(calc(var(--city-spin) * -1)) rotateX(calc(var(--city-tilt) * -1))
+      scale(calc(1 / var(--city-zoom)));
+  }
+
+  /* Pins rise out of the ground (no bounce); leaving is quicker than arriving. */
+  .city-pin {
+    transform-origin: 50% 100%;
+    transition:
+      transform 700ms var(--ease-out-expo),
+      opacity 420ms var(--ease-out-expo);
+  }
+  .city-pin[data-shown="false"] {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.86);
+    pointer-events: none;
+    transition:
+      transform 260ms var(--ease-ios),
+      opacity 180ms var(--ease-ios);
+    transition-delay: 0ms !important;
+  }
+  .city-pin .city-stem {
+    transform-origin: 50% 100%;
+    transition: transform 600ms var(--ease-out-expo) 80ms;
+  }
+  .city-pin[data-shown="false"] .city-stem {
+    transform: scaleY(0);
+  }
+  .city-shadow {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    transition:
+      transform 700ms var(--ease-out-expo),
+      opacity 500ms var(--ease-out-expo);
+  }
+  .city-shadow[data-shown="false"] {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+    transition-delay: 0ms !important;
+  }
+  /* Far pins rest as small dots on the ground. */
+  .city-dot {
+    position: absolute;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--city-zoom)));
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+    transition:
+      transform 600ms var(--ease-out-expo),
+      opacity 400ms var(--ease-out-expo);
+  }
+  .city-dot[data-shown="false"] {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0);
+    transition-delay: 0ms !important;
+  }
+
+  .city-ring {
+    transition:
+      transform 1200ms var(--ease-out-expo),
+      opacity 700ms var(--ease-out-expo);
+  }
+  .city-ring[data-intro="true"] {
+    transform: scale(0.55);
+  }
+  .city-sweep {
+    transition:
+      width 1000ms var(--ease-out-expo),
+      height 1000ms var(--ease-out-expo),
+      opacity 600ms var(--ease-out-expo);
+  }
+  .city-you {
+    transition: transform 700ms var(--ease-ios-spring) 500ms;
+  }
+  .city-you[data-intro="true"] {
+    transform: scale(0);
+  }
+  /* One calm pulse around «you». */
+  .city-radar {
+    animation: city-radar 3.2s var(--ease-out-expo) infinite;
+  }
+  @keyframes city-radar {
+    from { transform: scale(0.8); opacity: 0.7; }
+    to { transform: scale(2.8); opacity: 0; }
+  }
+  .city-heat {
+    animation: city-heat 6s ease-in-out infinite alternate;
+  }
+  @keyframes city-heat {
+    from { transform: scale(0.92); opacity: 0.8; }
+    to { transform: scale(1.05); opacity: 1; }
+  }
+
+  /* Real map: React content standing on a coordinate (moved by the map, never re-rendered per frame). */
+  .map-anchor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .map-stand {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -100%);
+  }
+  /* The «here» marker drops in where you panned or tapped. */
+  .here-dot {
+    animation: here-drop 520ms var(--ease-out-expo) both;
+  }
+  @keyframes here-drop {
+    from { opacity: 0; transform: scale(0.4); }
+  }
+  .map-label {
+    text-shadow: 0 0 2px #fff, 0 0 6px #fff, 0 0 10px #fff;
+    transition: opacity 600ms var(--ease-out-expo);
+  }
+  .map-label[data-shown="false"] {
+    opacity: 0;
+    transition-duration: 200ms;
+  }
+  /* A label that would overlap a more important one steps back: the pin rests as a dot, a name fades. */
+  .map-anchor[data-crowded="true"] .city-pin {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.9);
+    pointer-events: none;
+    transition-delay: 0ms !important;
+  }
+  .map-anchor[data-crowded="true"] .city-shadow {
+    opacity: 0;
+  }
+  .map-anchor[data-crowded="true"] .city-dot {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  .map-anchor[data-crowded="true"] .map-label {
+    opacity: 0;
+  }
+  /* (MapLibre's own CSS is unlayered, so these need !important to win.) */
+  .jobino-map .maplibregl-ctrl-attrib {
+    background: rgb(255 255 255 / 0.6) !important;
+    font-size: 9px !important;
+    color: var(--label-tertiary) !important;
+  }
+  .jobino-map .maplibregl-ctrl-top-left {
+    top: max(106px, calc(env(safe-area-inset-top) + 62px)) !important;
+    left: 8px !important;
+  }
+  .jobino-map .maplibregl-canvas:focus-visible {
+    outline: none;
+  }
+
+  /* Controls: rise in after the camera lands, sink away when leaving. */
+  .start-leave {
+    transition:
+      transform 480ms var(--ease-out-expo),
+      opacity 280ms var(--ease-ios);
+  }
+  .start-leave[data-gone="true"] {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    pointer-events: none;
+  }
+  .start-rise {
+    animation: start-rise 900ms var(--ease-out-expo) both;
+  }
+  @keyframes start-rise {
+    from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  }
+
+  /* Voice bars while listening. */
+  .voice-bar {
+    transform-origin: 50% 50%;
+    animation: voice-bar 900ms ease-in-out infinite alternate;
+  }
+  @keyframes voice-bar {
+    from { transform: scaleY(0.25); }
+    to { transform: scaleY(1); }
+  }
+
+  /* Search opens as a circle growing out of the mic button. */
+  .start-reveal {
+    transition: clip-path 700ms var(--ease-out-expo);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .city-plane {
+      transition: opacity 300ms ease;
+    }
+    .city-pin,
+    .city-pin[data-shown="false"],
+    .city-dot,
+    .city-shadow {
+      transition: opacity 240ms ease;
+    }
+    .city-pin[data-shown="false"] {
+      transform: none;
+    }
+    .city-radar,
+    .here-dot,
+    .city-heat,
+    .voice-bar,
+    .start-rise {
+      animation: none;
+    }
+    .city-ring,
+    .city-ring[data-intro="true"],
+    .city-you,
+    .city-you[data-intro="true"] {
+      transform: none;
+      transition: opacity 300ms ease;
+    }
+    .start-leave[data-gone="true"] {
+      transform: none;
+    }
+    .start-reveal {
+      transition: opacity 200ms ease;
+    }
+  }
+}
