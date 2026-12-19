@@ -201,7 +201,8 @@ export function TehranMap({
             pixelRatio: Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2),
             center: initial.center,
             zoom: initial.zoom,
-            pitch: initial.pitch,
+            // A straight-down start hides the shaft behind the pod until the dive is well under way.
+            pitch: move === "dive" && initial.pitch === 0 ? 40 : initial.pitch,
             bearing: initial.bearing,
             maxBounds: TEHRAN_BOUNDS,
             minZoom: 9,
@@ -243,6 +244,22 @@ export function TehranMap({
           callbacks.current.onExplore?.([center.lng, center.lat], false, map.getZoom())
         })
         map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true, map?.getZoom() ?? 0))
+        const addMilad = async () => {
+          try {
+            const { createMiladLayer } = await import("./milad-layer")
+            if (cancelled || !map?.style || map.getLayer("milad-3d-model")) return
+            map.addLayer(createMiladLayer(), "heat")
+          } catch {
+            // MapLibre registers the layer before calling onAdd, which can fail on a limited GL context.
+            if (!cancelled && map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
+          }
+        }
+        // A restored WebGL context reloads the saved style without custom layers, including any hidden fallback.
+        map.on("style.load", () => {
+          if (cancelled || !map) return
+          if (map.getLayoutProperty("milad-3d", "visibility") === "none") map.setLayoutProperty("milad-3d", "visibility", "visible")
+          map.once("idle", addMilad)
+        })
         map.on("load", () => {
           if (cancelled || !map) return
           map.addSource("rings", { type: "geojson", data: emptyCollection() })
@@ -322,6 +339,7 @@ export function TehranMap({
 
     return () => {
       cancelled = true
+      if (map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
       map?.remove()
       mapRef.current = null
     }
@@ -465,7 +483,11 @@ export function TehranMap({
   return (
     <div className={cn("jobino-map absolute isolate overflow-hidden bg-[#edf0f6]", className)}>
       <div
-        className={cn("size-full transition-opacity duration-700 ease-out-expo", painted || failed ? "opacity-100" : "opacity-0")}
+        className={cn(
+          "size-full",
+          move !== "dive" && "transition-opacity duration-700 ease-out-expo",
+          painted || failed ? "opacity-100" : "opacity-0"
+        )}
         ref={boxRef}
       />
       <div aria-hidden={failed} className="pointer-events-none absolute inset-0 overflow-hidden" ref={layerRef}>
@@ -515,6 +537,7 @@ function circle(center: LngLat, radius: number, organic = false): GeoJSON.Featur
 /* ---------------- Style ---------------- */
 
 const OMT = "openmaptiles"
+const MILAD_CENTER: LngLat = [51.37525, 35.74475]
 const roadWidth = (base: number, top: number): unknown => ["interpolate", ["exponential", 1.6], ["zoom"], 9, base, 17, top]
 
 /** Jobino's map: a cool, quiet light palette so the blue pins carry the screen. */
@@ -533,6 +556,8 @@ function jobinoStyle(lite: boolean): StyleSpecification {
         url: `${TILES}/planet`,
         attribution: "© OpenStreetMap",
       },
+      // The Milad Tower ships with the app, so it stands from the first frame, whatever the network does.
+      milad: { type: "geojson", data: miladModel(), tolerance: 0 },
     },
     sky: {
       "sky-color": "#c8d7ff",
@@ -731,8 +756,64 @@ function jobinoStyle(lite: boolean): StyleSpecification {
         },
       },
       ...(lite ? [] : [buildings3d()]),
+      {
+        id: "milad-3d",
+        type: "fill-extrusion",
+        source: "milad",
+        paint: {
+          "fill-extrusion-color": ["get", "color"],
+          "fill-extrusion-base": ["get", "base"],
+          "fill-extrusion-height": ["get", "top"],
+          "fill-extrusion-opacity": 1,
+          "fill-extrusion-vertical-gradient": true,
+        },
+      },
     ],
   } as StyleSpecification
+}
+
+/**
+ * The Milad Tower as stacked rings: podium, lobby, the tapering shaft, the multi-tier head and the antenna.
+ * Heights follow the real tower (≈435 m to the tip, the head at ≈250–315 m).
+ */
+function miladModel(): GeoJSON.FeatureCollection {
+  const [lng, lat] = MILAD_CENTER
+  const ring = (radius: number, sides = 32) => {
+    const points: [number, number][] = []
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2
+      points.push([lng + (Math.cos(a) * radius) / (111_320 * Math.cos((lat * Math.PI) / 180)), lat + (Math.sin(a) * radius) / 111_320])
+    }
+    return points
+  }
+  const WHITE = "#f7f8fc"
+  const SHADE = "#e9ecf6"
+  const GLASS = "#c9d4f4"
+  const parts: [number, number, number, string][] = [
+    // radius (m), base, top, colour
+    [62, 0, 8, SHADE],
+    [34, 8, 40, WHITE],
+    [22, 40, 70, WHITE],
+    [15, 70, 150, WHITE],
+    [13, 150, 244, WHITE],
+    [22, 244, 252, SHADE],
+    [30, 252, 262, WHITE],
+    [34, 262, 272, GLASS],
+    [35, 272, 284, WHITE],
+    [33, 284, 292, GLASS],
+    [28, 292, 304, WHITE],
+    [20, 304, 316, SHADE],
+    [7, 316, 372, WHITE],
+    [3, 372, 435, SHADE],
+  ]
+  return {
+    type: "FeatureCollection",
+    features: parts.map(([radius, base, top, color]) => ({
+      type: "Feature",
+      properties: { base, top, color },
+      geometry: { type: "Polygon", coordinates: [ring(radius)] },
+    })),
+  }
 }
 
 const TOP = ["coalesce", ["get", "render_height"], 9]
@@ -746,6 +827,12 @@ function buildings3d() {
     source: OMT,
     "source-layer": "building",
     minzoom: 13,
+    // The tiles also have 20–249 m lobby rings and shaft sections inside the tower footprint.
+    filter: [
+      "all",
+      ["<", ["coalesce", ["get", "render_height"], 0], 250],
+      ["any", ["<", TOP, 20], [">", ["distance", { type: "Point", coordinates: MILAD_CENTER }], 15]],
+    ],
     paint: {
       "fill-extrusion-color": "#f6f7fb",
       // Fully opaque: stacked parts (the Milad Tower is many) would otherwise show through each other.
