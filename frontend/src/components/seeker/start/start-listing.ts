@@ -2,7 +2,7 @@
    things. Near home they are the hand-placed pins; anywhere else, the jobs (or people) of that spot. */
 
 import { COUNTS, JOB_PINS, TALENT_PINS, pinToMap, type Commute, type LngLat, type Role } from "./start-data"
-import { distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
+import { WORLD_COMPANIES, distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
 
 export type Listing = {
   id: string
@@ -56,11 +56,50 @@ function squash(text: string) {
 function stem(text: string) {
   return squash(text).replace(/(گی|ی|ه)$/, "")
 }
+/** Words that describe the kind of job rather than the role: «پاره‌وقت حسابدار» = part-time accountants. */
+const KINDS: { words: string[]; partTime: boolean }[] = [
+  { words: ["پارهوقت", "نیمهوقت", "پارتتایم", "پاره"], partTime: true },
+  { words: ["تماموقت", "فولتایم"], partTime: false },
+]
+function parse(query: string) {
+  let rest = squash(query)
+  let partTime: boolean | null = null
+  for (const kind of KINDS) {
+    const word = kind.words.find((item) => rest.includes(item))
+    if (word) {
+      partTime = kind.partTime
+      rest = rest.replace(word, "")
+    }
+  }
+  return { rest, partTime }
+}
+
 export function matchesQuery(role: string, company: string, query: string) {
-  const q = stem(query)
-  if (!q) return true
+  const { rest, partTime } = parse(query)
+  if (partTime !== null && PART_TIME.has(role) !== partTime) return false
+  const q = rest.replace(/(گی|ی|ه)$/, "")
+  if (!q) return partTime !== null || !squash(query)
   const r = stem(role)
-  return r.includes(q) || q.includes(r) || squash(company).includes(squash(query))
+  return r.includes(q) || q.includes(r) || squash(company).includes(rest)
+}
+
+/** The search is only a kind of job («پاره‌وقت»), not a role: say «۱۶ فرصت پاره‌وقت», not «… شرکت پاره‌وقت می‌خوان». */
+export function isKindOnly(query: string) {
+  const { rest, partTime } = parse(query)
+  return partTime !== null && rest === ""
+}
+
+const COMPANY_NAMES = [...new Set([...WORLD_COMPANIES, ...JOB_PINS.map((pin) => pin.company)])]
+
+/** The company the user typed, if the search reads as a company name rather than a role. */
+export function companyFor(query: string): string | null {
+  const q = squash(query)
+  if (q.length < 3) return null
+  return (
+    COMPANY_NAMES.find((name) => squash(name) === q) ??
+    COMPANY_NAMES.find((name) => squash(name).includes(q) || q.includes(squash(name))) ??
+    null
+  )
 }
 
 /** Pins and cards for the current view, nearest first. */
@@ -83,6 +122,12 @@ export function listingsFor({
   reach?: number
 }): Listing[] {
   const searching = query.trim().length > 0
+  const company = role === "seeker" && searching ? companyFor(query) : null
+  if (company) {
+    const designed = listingsFor({ role, home, focus: null, commute: 45, query: "" }).filter((item) => item.company === company)
+    const world = jobsAround(home, 6500, 400, { at: home, radius: 1700 }).filter((job) => job.company === company)
+    return [...designed, ...world.slice(0, 10 - designed.length).map((job) => toListing(job, role, home))]
+  }
   if (focus || searching) {
     const center = focus ?? home
     const designed =
@@ -99,21 +144,7 @@ export function listingsFor({
     // Exploring: spread the picks over the whole view (spacing grows with the zoom-out), so every pin has room
     // for its title instead of a crowd of dots around the centre.
     const picked = searching ? world.slice(0, 16 - designed.length) : spread(world, reach * 0.3, 12)
-    return [
-      ...designed,
-      ...picked.map((job): Listing => ({
-        id: job.id,
-        kind: role === "seeker" ? "job" : "people",
-        role: job.role,
-        company: job.company,
-        at: job.at,
-        area: placeName(job.at),
-        trip: tripFrom(home, job.at),
-        salary: SALARY[job.role] ?? "توافقی",
-        partTime: PART_TIME.has(job.role),
-        people: job.people,
-      })),
-    ]
+    return [...designed, ...picked.map((job) => toListing(job, role, home))]
   }
 
   if (role === "seeker") {
@@ -149,6 +180,21 @@ export function listingsFor({
       people: pin.count,
     }
   })
+}
+
+function toListing(job: WorldJob, role: Role, home: LngLat): Listing {
+  return {
+    id: job.id,
+    kind: role === "seeker" ? "job" : "people",
+    role: job.role,
+    company: job.company,
+    at: job.at,
+    area: placeName(job.at),
+    trip: tripFrom(home, job.at),
+    salary: SALARY[job.role] ?? "توافقی",
+    partTime: PART_TIME.has(job.role),
+    people: job.people,
+  }
 }
 
 /** The headline number: all openings in reach, or the share of one role when a filter is on. */

@@ -1,7 +1,27 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- static design assets exported from Figma / brand files */
 
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, Hand, MapPin, Search, X } from "lucide-react"
+import {
+  Bookmark,
+  Calculator,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Code,
+  Coffee,
+  Hand,
+  LocateFixed,
+  MapPin,
+  MapPinned,
+  Package,
+  Palette,
+  Receipt,
+  Search,
+  ShoppingBag,
+  Truck,
+  X,
+  type LucideIcon,
+} from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
@@ -14,24 +34,35 @@ import { cn } from "@/lib/utils"
 import { showToast } from "@/stores/toast-store"
 
 import { StartDeck, type DeckOrigin } from "./start-deck"
-import { AREA_CENTER, AREAS, MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
+import { AREAS, MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
 import { EmployerTabBar } from "./start-employer-tabs"
-import { headlineCount, listingsFor, type Listing } from "./start-listing"
+import { companyFor, headlineCount, isKindOnly, listingsFor, type Listing } from "./start-listing"
+import { CITY_CENTER, LocateCard, locate, pickedHome, useHome, type Home } from "./start-locate"
 import { CompanyLogo } from "./start-logos"
 import { PROVINCES } from "./start-places"
 import { StartResults } from "./start-results"
 import { CityScene, describePlace, isAway, type ScreenPadding } from "./start-scene"
 import { TRIP_LABEL } from "./start-world"
+import { isLite } from "./tehran-map"
 
 const A = "/figma/start"
 const FLY_MS = 620
 
 /** Suggested jobs under the search bar; picking one shows exactly those on the map and lifts the glass card. */
-const SUGGESTIONS = ["فروشنده", "حسابدار", "برنامه‌نویس", "باریستا", "طراح گرافیک", "انباردار", "صندوقدار", "راننده‌ی پخش"]
+const SUGGESTIONS: [string, LucideIcon][] = [
+  ["فروشنده", ShoppingBag],
+  ["حسابدار", Calculator],
+  ["برنامه‌نویس", Code],
+  ["باریستا", Coffee],
+  ["طراح گرافیک", Palette],
+  ["انباردار", Package],
+  ["صندوقدار", Receipt],
+  ["راننده‌ی پخش", Truck],
+]
 
 /** What the map keeps clear, so pins never hide behind the hero or the card. */
 const PAD = {
-  phone: { closed: { top: 300, bottom: 150, left: 0, right: 0 }, open: { top: 196, bottom: 392, left: 0, right: 0 } },
+  phone: { closed: { top: 240, bottom: 150, left: 0, right: 0 }, open: { top: 196, bottom: 392, left: 0, right: 0 } },
   wide: { closed: { top: 90, bottom: 40, left: 0, right: 480 }, open: { top: 90, bottom: 40, left: 0, right: 480 } },
 } satisfies Record<string, Record<string, ScreenPadding>>
 
@@ -42,6 +73,13 @@ const SHEET_GLASS: React.CSSProperties = {
   WebkitBackdropFilter: "blur(30px) saturate(190%)",
   backdropFilter: "blur(30px) saturate(190%)",
 }
+
+/** The same card without the live blur, for phones that can't afford it. */
+const SHEET_SOLID: React.CSSProperties = {
+  background: "rgb(255 255 255 / 0.97)",
+  boxShadow: "0 18px 44px rgb(20 30 80 / 0.16), 0 0 1px rgb(0 0 0 / 0.12)",
+}
+const noSubscribe = () => () => undefined
 
 /**
  * Karjoor's front door, in two calm states.
@@ -62,19 +100,23 @@ export function StartFlow() {
   const deferredQuery = useDeferredValue(query)
   const searching = deferredQuery.trim().length > 0
   const [selected, setSelected] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
+  const [lifted, setOpen] = useState(false)
   const [openCount, setOpenCount] = useState(0)
   const [intro, setIntro] = useState(true)
   const [leaving, setLeaving] = useState<"results" | null>(null)
   const [moved, setMoved] = useState(false)
   const [recenterKey, setRecenterKey] = useState(0)
   const [city, setCity] = useState("تهران")
-  const [area, setArea] = useState(AREAS[0])
+  /** Where home is: asked on the first visit, kept on this device. Without it, the whole city. */
+  const { ready, home: saved, skipped, save: saveHome, skipForNow } = useHome()
+  const [askAgain, setAskAgain] = useState(false)
   const [placeOpen, setPlaceOpen] = useState(false)
   const [focus, setFocus] = useState<LngLat | null>(null)
   const [panning, setPanning] = useState(false)
   /** The zoom the user left the map at (null = as we framed it). */
   const [zoom, setZoom] = useState<number | null>(null)
+  /** A neighbourhood the user tapped: the map glides in and names the companies there. */
+  const [target, setTarget] = useState<{ at: LngLat; zoom: number; key: number } | null>(null)
   /** Has the user moved the map yet? Until then the pill teaches «drag the map». */
   const [explored, setExplored] = useState(false)
   const [deck, setDeck] = useState<{ items: Listing[]; title: string; subtitle: string; origin: DeckOrigin | null } | null>(null)
@@ -85,25 +127,83 @@ export function StartFlow() {
     () => window.matchMedia(WIDE).matches,
     () => false
   )
-  const padding = PAD[wide ? "wide" : "phone"][open ? "open" : "closed"]
+  const lite = useSyncExternalStore(noSubscribe, isLite, () => false)
   const seeker = role === "seeker"
-
-  const home = AREA_CENTER[area] ?? AREA_CENTER["مرزداران"]
+  const homeKnown = saved !== null
+  const home = saved?.at ?? CITY_CENTER
+  const area = saved?.name ?? city
+  const gateOpen = ready && view === "map" && (askAgain || (!homeKnown && !skipped))
+  // A company's name in the search: its places on the map and a card to its page, instead of the list.
+  const company = seeker && searching ? companyFor(deferredQuery) : null
   // Zoomed out = a wider look, so more of the city counts even if the centre barely moved.
-  const zoomedOut = zoom === null ? 0 : Math.max(0, MAP_ZOOM[commute] - 0.25 + (wide ? 0.6 : 0) - zoom)
-  const reach = Math.round(Math.min(7000, Math.max(700, 1500 * Math.pow(2, zoomedOut))))
-  const away = focus !== null && (isAway(home, focus) || zoomedOut > 0.6) && !searching
+  const baseZoom = MAP_ZOOM[commute] - 0.25 + (wide ? 0.6 : 0)
+  // Positive = further out than we framed it, negative = closer in.
+  const zoomDelta = zoom === null ? 0 : baseZoom - zoom
+  const zoomedOut = Math.max(0, zoomDelta)
+  const reach = Math.round(Math.min(7000, Math.max(650, 1500 * Math.pow(2, zoomDelta))))
+  // Close up, a search, or a tapped neighbourhood: each pin names the company that is hiring.
+  const detail = searching || zoomDelta < -0.4
+  const away = homeKnown && focus !== null && (isAway(home, focus) || zoomedOut > 0.6) && !searching
   const here = away ? describePlace(home, focus, role, commute) : null
   const listings = useMemo(
-    () => listingsFor({ role, home, focus: away ? focus : null, commute, query: deferredQuery, reach }),
+    () =>
+      listingsFor({
+        role,
+        home,
+        // Without a home, the openings spread over the whole city (or wherever the user has looked).
+        focus: homeKnown ? (away ? focus : null) : (focus ?? home),
+        commute,
+        query: deferredQuery,
+        reach: homeKnown || zoom !== null ? reach : 2200,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, home, away, focus?.[0], focus?.[1], commute, deferredQuery, reach]
+    [role, home, homeKnown, away, focus?.[0], focus?.[1], commute, deferredQuery, reach, zoom === null]
   )
+  const noResults = searching && listings.length === 0
+  /** The glass card of openings is up. */
+  const open = lifted && !noResults && !company
+  /** Something sits on the bottom of the screen (card, company, the location question). */
+  const covered = open || company !== null || gateOpen
+  const padding = PAD[wide ? "wide" : "phone"][open || company ? "open" : "closed"]
   const fitTo = useMemo(() => (searching && listings.length > 0 ? listings.map((item) => item.at) : null), [searching, listings])
   const activeId = listings.some((item) => item.id === selected) ? selected : open ? (listings[0]?.id ?? null) : null
-  const total = searching ? listings.length : headlineCount(here ? here.count : COUNTS[role][commute], "")
+  const companies = new Set(listings.map((item) => item.company).filter(Boolean)).size
+  const total =
+    searching && !noResults
+      ? listings.length
+      : headlineCount(here ? here.count : homeKnown ? COUNTS[role][commute] : COUNTS[role][45] * 4, "")
   const count = useRolling(intro ? 0 : total)
   const placeLabel = here ? here.name : area
+
+  // Nothing for this search: say so once the typing settles, in the app's own toast.
+  useEffect(() => {
+    if (!noResults) return
+    const timer = window.setTimeout(() => showToast(`برای «${deferredQuery.trim()}» چیزی پیدا نکردیم`), 900)
+    return () => window.clearTimeout(timer)
+  }, [noResults, deferredQuery])
+
+  const chooseHome = (next: Home) => {
+    saveHome(next)
+    setAskAgain(false)
+    setCity("تهران")
+    setMoved(false)
+    setFocus(null)
+    setZoom(null)
+    setTarget(null)
+    setIntro(true)
+  }
+  const locateHome = async () => {
+    const result = await locate()
+    if (result.ok) chooseHome(result.home)
+    else
+      showToast(
+        result.reason === "outside"
+          ? "فعلاً نقشه فقط برای تهرانه"
+          : result.reason === "denied"
+            ? "دسترسی به موقعیت بسته‌ست؛ از تنظیمات مرورگر بازش کن"
+            : "موقعیتت پیدا نشد؛ یه محله انتخاب کن"
+      )
+  }
 
   /* ---------- Card ---------- */
   const railRef = useRef<HTMLDivElement>(null)
@@ -132,19 +232,33 @@ export function StartFlow() {
       if (leaving || view !== "map") return
       // A tap on the map only puts the card away; it never moves the camera.
       if (tapped) {
-        if (open) close()
+        if (open) {
+          close()
+          return
+        }
+        // A tap on a neighbourhood glides in on it, close enough to see who is hiring there.
+        const nextTarget = Math.min(baseZoom + 1.2, Math.max(nextZoom + 0.8, baseZoom + 0.7))
+        setMoved(true)
+        setExplored(true)
+        setZoom(nextTarget)
+        setFocus(at)
+        setTarget((last) => ({ at, zoom: nextTarget, key: (last?.key ?? 0) + 1 }))
         return
       }
       setMoved(true)
       setZoom(nextZoom)
       setFocus(at)
     },
-    [close, leaving, open, view]
+    [baseZoom, close, leaving, open, view]
   )
   /* ---------- A place's cards, one at a time ---------- */
-  const deckTitle = searching ? deferredQuery.trim() : seeker ? `فرصت‌های ${placeLabel}` : `نیروهای ${placeLabel}`
+  const deckTitle = company ? company : searching ? deferredQuery.trim() : seeker ? `فرصت‌های ${placeLabel}` : `نیروهای ${placeLabel}`
   const deckSubtitle = searching
-    ? `${faNumber(listings.length)} فرصت در ${city} • نزدیک‌ترها اول`
+    ? seeker
+      ? isKindOnly(deferredQuery)
+        ? `${faNumber(listings.length)} فرصت ${deferredQuery.trim()} در ${city} • نزدیک‌ترها اول`
+        : `${faNumber(companies)} شرکت در ${city} ${deferredQuery.trim()} می‌خوان • نزدیک‌ترها اول`
+      : `${faNumber(listings.length)} گروه در ${city} • نزدیک‌ترها اول`
     : here
       ? `نزدیک‌ترین ${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} • ${faDigits(here.trip.minutes)} دقیقه ${TRIP_LABEL[here.trip.mode]} از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`
       : `${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} تا ${faDigits(commute)} دقیقه از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`
@@ -170,12 +284,14 @@ export function StartFlow() {
     setMoved(false)
     setFocus(null)
     setZoom(null)
+    setTarget(null)
     setRecenterKey((key) => key + 1)
   }
 
   const search = (next: string) => {
     setQuery(next)
     setFocus(null)
+    setTarget(null)
     setSelected(null)
     if (next.trim()) lift()
     else close()
@@ -264,19 +380,13 @@ export function StartFlow() {
       showToast(`فرصت‌های ${nextCity} به‌زودی روی نقشه میاد`)
       return
     }
-    if (nextArea && nextArea !== area) {
-      setArea(nextArea)
-      setMoved(false)
-      setFocus(null)
-      setZoom(null)
-      setIntro(true)
-    }
+    if (nextArea && nextArea !== saved?.name) chooseHome(pickedHome(nextArea))
   }
 
   const gone = leaving !== null || view !== "map"
 
   return (
-    <div className="relative h-[100dvh] min-h-[640px] w-full overflow-hidden bg-[#edf0f6]">
+    <div className="relative h-[100dvh] min-h-[640px] w-full overflow-hidden bg-[#edf0f6]" data-lite={lite}>
       <CityScene
         commute={commute}
         fitTo={fitTo}
@@ -290,6 +400,9 @@ export function StartFlow() {
         onSelect={selectFromMap}
         onShowHere={(from) => openDeck(listings[0]?.id ?? null, from)}
         free={moved}
+        homeKnown={homeKnown}
+        detail={detail}
+        target={target}
         onUserMove={userMoved}
         padding={padding}
         recenterKey={recenterKey}
@@ -302,36 +415,30 @@ export function StartFlow() {
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 z-10 [mask-image:linear-gradient(to_bottom,black_55%,transparent)] transition-[height,opacity] duration-700 ease-ios",
-          open ? "h-[230px]" : "h-[350px]",
+          open || company ? "h-[210px]" : "h-[300px]",
           "lg:h-[400px] lg:[mask-image:linear-gradient(to_bottom,black_45%,transparent)]",
           gone && "opacity-0"
         )}
       >
         <div className="mesh-gradient absolute inset-0" />
         <div className="mesh-grain absolute inset-0" />
-        <div className="absolute inset-0 bg-gradient-to-b from-white/30 to-white/0" />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/45 via-white/15 to-white/0" />
       </div>
 
       {/* ---------- Hero: who, what, where ---------- */}
       <header
-        className="start-leave absolute inset-x-0 top-0 z-20 mx-auto max-w-[480px] px-4 pt-[max(48px,calc(env(safe-area-inset-top)+6px))] lg:start-6 lg:end-auto lg:top-[104px] lg:mx-0 lg:w-[430px] lg:max-w-none lg:px-0 lg:pt-0"
+        className="start-leave absolute inset-x-0 top-0 z-20 mx-auto max-w-[480px] px-4 pt-[max(14px,calc(env(safe-area-inset-top)+4px))] lg:start-6 lg:end-auto lg:top-[104px] lg:mx-0 lg:w-[430px] lg:max-w-none lg:px-0 lg:pt-0"
         data-gone={gone}
       >
-        <div className="start-rise flex h-10 items-center justify-between px-1 lg:px-0">
-          <img
-            alt="کارجور"
-            className="h-[34px] w-auto drop-shadow-[0_1px_0_rgb(255_255_255/0.9)] lg:hidden"
-            height={34}
-            src="/brand/karjoor-logo.png"
-            width={85}
-          />
-          <div aria-label="نقش" className="flex rounded-full bg-white/50 p-[3px] backdrop-blur-md" role="radiogroup">
+        <div className="start-rise flex h-11 items-center justify-between px-1 lg:px-0">
+          <img alt="کارجور" className="h-[30px] w-auto lg:hidden" height={30} src="/brand/karjoor-logo.png" width={85} />
+          <div aria-label="نقش" className="flex rounded-full bg-white/55 p-[3px] backdrop-blur-md" role="radiogroup">
             {(["seeker", "employer"] as const).map((item) => (
               <button
                 aria-checked={role === item}
                 className={cn(
-                  "h-[30px] rounded-full px-3.5 text-[12px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40",
-                  role === item ? "bg-white font-medium text-label shadow-[0_1px_3px_rgb(0_0_0/0.10)]" : "text-label/65"
+                  "h-[30px] rounded-full px-3 text-[12px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+                  role === item ? "bg-white font-medium text-label shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-label/60"
                 )}
                 key={item}
                 onClick={() => pickRole(item)}
@@ -348,48 +455,41 @@ export function StartFlow() {
         <div
           className={cn(
             "grid transition-[grid-template-rows,opacity] duration-500 ease-ios lg:grid-rows-[1fr] lg:opacity-100",
-            open ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
+            open || company ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
           )}
         >
           <div className="min-h-0 overflow-hidden px-1 lg:px-0">
-            <h1
-              className="start-rise pt-4 text-[28px] leading-[1.35] font-medium tracking-[-0.01em] text-label lg:text-[32px]"
-              key={role}
+            {/* Live, local proof first; then one plain sentence that says what this place is for. */}
+            <p
+              className="start-rise mt-4 inline-flex h-7 items-center gap-1.5 rounded-full bg-white/60 ps-2.5 pe-3 text-[12px] text-label/70 tabular-nums backdrop-blur-md"
               style={{ animationDelay: "60ms" }}
             >
-              {seeker ? (
-                <>
-                  کار نزدیک خونه‌ت رو
-                  <br />
-                  اینجا پیدا کن
-                </>
+              <span aria-hidden="true" className="relative flex size-1.5">
+                <span className="absolute inset-0 animate-ping rounded-full bg-[#34c759]/50 motion-reduce:hidden" />
+                <span className="relative size-1.5 rounded-full bg-[#34c759]" />
+              </span>
+              {intro || !ready ? (
+                <span>{seeker ? "در حال گشتن دنبال آگهی‌ها…" : "در حال گشتن دنبال نیروها…"}</span>
               ) : (
-                <>
-                  نیروی نزدیک کسب‌وکارت رو
-                  <br />
-                  اینجا پیدا کن
-                </>
+                <span>
+                  <span className="font-medium text-label">{faNumber(count)}</span> {seeker ? "آگهی فعال" : "نفر آماده‌ی کار"}{" "}
+                  {here ? `در ${here.name}` : homeKnown ? `اطراف ${placeLabel}` : `در ${city}`}
+                </span>
               )}
-            </h1>
-            <p
-              className="start-rise mt-1 flex items-center gap-1.5 text-[14px] leading-[1.6] text-label/60 tabular-nums"
+            </p>
+            <h1
+              className="start-rise truncate pt-2 text-[clamp(22px,6.9vw,28px)] leading-[1.3] font-semibold tracking-[-0.02em] text-label lg:text-[30px]"
+              key={role}
               style={{ animationDelay: "100ms" }}
             >
-              <span aria-hidden="true" className="relative flex size-2">
-                <span className="absolute inset-0 animate-ping rounded-full bg-[#34c759]/50 motion-reduce:hidden" />
-                <span className="relative size-2 rounded-full bg-[#34c759]" />
-              </span>
-              <span>
-                <span className="text-label">{faNumber(count)}</span> {seeker ? "آگهی فعال" : "نفر آماده‌ی کار"}{" "}
-                {here ? `در ${here.name}` : `اطراف ${placeLabel}`}
-              </span>
-            </p>
+              {seeker ? "کار نزدیک خونه‌ت اینجاست" : "نیروی کار نزدیکت اینجاست"}
+            </h1>
           </div>
         </div>
 
         {/* Search: rounded, light, and where to look at its end */}
         <form
-          className="start-rise mt-4 flex h-[50px] items-center rounded-full border border-white/80 bg-white/78 ps-4 pe-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_30px_rgb(30_50_120/0.10)] backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-300 focus-within:shadow-[0_0_0_4px_rgb(0_122_255/0.14),0_10px_30px_rgb(30_50_120/0.10)]"
+          className="start-rise mt-4 flex h-[52px] items-center rounded-full bg-white ps-4 pe-1.5 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_rgb(30_50_120/0.12)] transition-shadow duration-300 focus-within:shadow-[0_0_0_4px_rgb(0_122_255/0.14),0_8px_24px_rgb(30_50_120/0.12)]"
           onSubmit={(event) => {
             event.preventDefault()
             ;(document.activeElement as HTMLElement | null)?.blur()
@@ -419,39 +519,48 @@ export function StartFlow() {
               </span>
             </button>
           ) : null}
-          <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-black/10" />
           <button
-            aria-label={`محدوده: ${city}، تغییر`}
-            className="ios-press flex h-[38px] shrink-0 items-center gap-1 rounded-full ps-2.5 pe-3 text-[14px] text-label outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-ios-blue/40"
+            aria-label={`${homeKnown ? (seeker ? "خونه" : "کسب‌وکار") : "محدوده"}: ${area}، تغییر`}
+            className="ios-press flex h-10 shrink-0 items-center gap-1 rounded-full bg-[#f2f2f7] ps-2.5 pe-3 text-[14px] text-label outline-none transition-colors hover:bg-[#ebebf0] focus-visible:ring-2 focus-visible:ring-ios-blue/40"
             onClick={() => setPlaceOpen(true)}
             type="button"
           >
-            <MapPin aria-hidden="true" className="size-4 text-ios-blue" strokeWidth={2} />
-            {city}
+            {saved?.source === "gps" ? (
+              <LocateFixed aria-hidden="true" className="size-4 text-ios-blue" strokeWidth={2} />
+            ) : (
+              <MapPin aria-hidden="true" className="size-4 text-ios-blue" strokeWidth={2} />
+            )}
+            <span className="max-w-[96px] truncate">{area}</span>
             <ChevronDown aria-hidden="true" className="size-3.5 text-label-tertiary" strokeWidth={2.4} />
           </button>
         </form>
 
         {/* Suggested jobs */}
         <div
-          className="start-rise -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="start-rise -mx-4 flex gap-2 overflow-x-auto px-4 pt-2.5 pb-2 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden"
           style={{ animationDelay: "180ms" }}
         >
-          {SUGGESTIONS.map((item) => {
+          {SUGGESTIONS.map(([item, Icon]) => {
             const on = query.trim() === item
             return (
               <button
                 aria-pressed={on}
                 className={cn(
-                  "ios-press h-9 shrink-0 rounded-full px-4 text-[13px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+                  "ios-press flex h-9 shrink-0 items-center gap-1.5 rounded-full ps-3 pe-3.5 text-[13px] outline-none transition-[background-color,color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+                  // Solid, so the map never shows through a label; a soft lift keeps them floating above it.
                   on
-                    ? "bg-ios-blue font-medium text-white shadow-[0_6px_16px_rgb(0_122_255/0.25)]"
-                    : "border border-white/70 bg-white/60 text-label backdrop-blur-md hover:bg-white/80"
+                    ? "bg-ios-blue font-medium text-white shadow-[0_6px_16px_rgb(0_122_255/0.28)]"
+                    : "bg-white text-label shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_rgb(30_50_120/0.10)] hover:bg-[#f9f9fb]"
                 )}
                 key={item}
                 onClick={() => search(on ? "" : item)}
                 type="button"
               >
+                <Icon
+                  aria-hidden="true"
+                  className={cn("size-[15px] shrink-0", on ? "text-white" : "text-label-secondary")}
+                  strokeWidth={1.9}
+                />
                 {item}
               </button>
             )
@@ -464,23 +573,36 @@ export function StartFlow() {
         className={cn(
           "liquid-glass ios-press absolute inset-x-0 bottom-[calc(max(12px,env(safe-area-inset-bottom))+84px)] z-20 mx-auto flex h-11 w-fit items-center gap-2 rounded-full ps-4 pe-3 text-[14px] text-label outline-none",
           "transition-[opacity,transform] duration-500 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:start-[478px] lg:end-6 lg:bottom-8",
-          open || gone || intro || panning ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
+          covered || gone || intro || panning ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
         )}
-        onClick={lift}
-        tabIndex={open ? -1 : 0}
+        onClick={homeKnown ? lift : () => setAskAgain(true)}
+        tabIndex={covered ? -1 : 0}
         type="button"
       >
-        {explored ? (
+        {!homeKnown ? (
+          <span className="flex items-center gap-2" key="home">
+            <MapPinned aria-hidden="true" className="size-[18px] text-ios-blue" strokeWidth={1.9} />
+            {seeker ? "خونه‌ت کجاست؟ تا فاصله‌ها رو ببینی" : "کسب‌وکارت کجاست؟ تا فاصله‌ها رو ببینی"}
+          </span>
+        ) : explored ? (
           <span className="start-rise flex items-center gap-2 tabular-nums" key="count">
             <span>
-              <span className="font-medium">{faNumber(total)}</span> {seeker ? "فرصت" : "نفر"} {here ? `در ${here.name}` : "همین اطراف"}
+              {detail && seeker ? (
+                <>
+                  <span className="font-medium">{faNumber(companies)}</span> شرکت {here ? `در ${here.name}` : "همین اطراف"} نیرو می‌خوان
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">{faNumber(total)}</span> {seeker ? "فرصت" : "نفر"} {here ? `در ${here.name}` : "همین اطراف"}
+                </>
+              )}
             </span>
             <ChevronDown aria-hidden="true" className="size-4 rotate-180 text-label-secondary" strokeWidth={2.2} />
           </span>
         ) : (
           <span className="flex items-center gap-2" key="hint">
             <Hand aria-hidden="true" className="drag-hint size-[18px] text-ios-blue" strokeWidth={1.9} />
-            {seeker ? "نقشه رو بکش، کارهای هر محله رو ببین" : "نقشه رو بکش، نیروهای هر محله رو ببین"}
+            نقشه رو بکش، یا روی یه محله بزن
           </span>
         )}
       </button>
@@ -490,7 +612,7 @@ export function StartFlow() {
         className={cn(
           "liquid-glass ios-press absolute end-4 z-20 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,transform,bottom] duration-500 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:end-6 lg:bottom-8",
           open ? "bottom-[calc(max(8px,env(safe-area-inset-bottom))+336px)]" : "bottom-[calc(max(12px,env(safe-area-inset-bottom))+84px)]",
-          moved && !gone ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+          moved && !gone && !company && !gateOpen ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
         )}
         onClick={recenter}
         tabIndex={moved ? 0 : -1}
@@ -511,7 +633,7 @@ export function StartFlow() {
         )}
         inert={!open}
         ref={sheetRef}
-        style={SHEET_GLASS}
+        style={lite ? SHEET_SOLID : SHEET_GLASS}
       >
         <div
           className="cursor-grab touch-none pt-2 active:cursor-grabbing"
@@ -528,7 +650,11 @@ export function StartFlow() {
               </h2>
               <p className="mt-0.5 text-[13px] leading-[1.5] text-label-secondary tabular-nums">
                 {searching
-                  ? `${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} در ${city} • نزدیک‌ترها اول`
+                  ? seeker
+                    ? isKindOnly(deferredQuery)
+                      ? `${faNumber(listings.length)} فرصت ${deferredQuery.trim()} • نزدیک‌ترها اول`
+                      : `${faNumber(companies)} شرکت ${deferredQuery.trim()} می‌خوان • نزدیک‌ترها اول`
+                    : `${faNumber(listings.length)} گروه در ${city} • نزدیک‌ترها اول`
                   : `${faNumber(total)} ${seeker ? "فرصت" : "نفر"} تا ${faDigits(commute)} دقیقه از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`}
               </p>
             </div>
@@ -560,6 +686,7 @@ export function StartFlow() {
                 onClick={() => {
                   setCommute(step)
                   setZoom(null)
+                  setTarget(null)
                 }}
                 role="radio"
                 type="button"
@@ -617,22 +744,50 @@ export function StartFlow() {
         className={cn(
           "pointer-events-none absolute start-3 z-10 text-[8px] text-label-tertiary/70 transition-opacity duration-300 lg:bottom-1",
           "bottom-[calc(max(12px,env(safe-area-inset-bottom))+76px)]",
-          open && "opacity-0 lg:opacity-100"
+          covered && "opacity-0 lg:opacity-100"
         )}
         dir="ltr"
       >
         © OpenStreetMap
       </p>
 
-      <PlaceSheet area={area} city={city} onOpenChange={setPlaceOpen} onPick={pickPlace} open={placeOpen} seeker={seeker} />
+      <PlaceSheet
+        area={area}
+        city={city}
+        onLocate={() => {
+          setPlaceOpen(false)
+          void locateHome()
+        }}
+        onOpenChange={setPlaceOpen}
+        onPick={pickPlace}
+        open={placeOpen}
+        seeker={seeker}
+      />
+
+      <LocateCard
+        onHome={chooseHome}
+        onSkip={() => {
+          skipForNow()
+          setAskAgain(false)
+        }}
+        open={gateOpen && !gone}
+        seeker={seeker}
+      />
+
+      <CompanyCard
+        company={company}
+        items={company ? listings : []}
+        known={homeKnown}
+        onList={(from) => openDeck(listings[0]?.id ?? null, from)}
+      />
 
       {view === "map" && !leaving ? (
         <div
           className={cn(
             "transition-[opacity,transform] duration-500 ease-ios",
-            open ? "pointer-events-none translate-y-6 opacity-0" : "opacity-100"
+            covered ? "pointer-events-none translate-y-6 opacity-0" : "opacity-100"
           )}
-          inert={open}
+          inert={covered}
         >
           {seeker ? <SeekerTabBar /> : <EmployerTabBar />}
         </div>
@@ -675,6 +830,7 @@ function PlaceSheet({
   area,
   seeker,
   onPick,
+  onLocate,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -682,6 +838,7 @@ function PlaceSheet({
   area: string
   seeker: boolean
   onPick: (city: string, area?: string) => void
+  onLocate: () => void
 }) {
   const [province, setProvince] = useState<string | null>(null)
   const [step, setStep] = useState<"province" | "city" | "area">("province")
@@ -729,6 +886,16 @@ function PlaceSheet({
         key={step}
         role="listbox"
       >
+        {step !== "city" ? (
+          <button
+            className="ios-press flex h-[52px] items-center gap-2.5 text-start text-[16px] text-ios-blue outline-none focus-visible:bg-black/[0.03]"
+            onClick={onLocate}
+            type="button"
+          >
+            <LocateFixed aria-hidden="true" className="size-5" strokeWidth={2} />
+            موقعیت فعلی من
+          </button>
+        ) : null}
         {step === "province"
           ? PROVINCES.map((item) => (
               <NavRow
@@ -871,6 +1038,80 @@ function subscribeWide(onChange: () => void) {
   const query = window.matchMedia(WIDE)
   query.addEventListener("change", onChange)
   return () => query.removeEventListener("change", onChange)
+}
+
+/**
+ * Searched a company by name: its places are on the map, and this card leads to its page. The primary
+ * action is the company page (orange, the one CTA); the openings list is the quieter second step.
+ */
+function CompanyCard({
+  company,
+  items,
+  known,
+  onList,
+}: {
+  company: string | null
+  items: Listing[]
+  known: boolean
+  onList: (from: DeckOrigin) => void
+}) {
+  // Keep the last company on the card while it slides away.
+  const [last, setLast] = useState<{ company: string; items: Listing[] } | null>(null)
+  if (company && (last?.company !== company || last.items !== items)) setLast({ company, items })
+  const shown = company !== null
+  const name = last?.company ?? ""
+  const list = last?.items ?? []
+  const nearest = list.reduce((best, item) => Math.min(best, item.trip.minutes), Infinity)
+  const roles = [...new Set(list.map((item) => item.role))].slice(0, 3)
+
+  return (
+    <section
+      aria-label={name}
+      className={cn(
+        "absolute inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-30 mx-auto max-w-[464px] rounded-[34px] bg-white p-4",
+        "shadow-[0_0_1px_rgb(0_0_0/0.12),0_24px_60px_rgb(20_30_80/0.18)] transition-[opacity,transform] duration-500 ease-ios",
+        "lg:start-6 lg:end-auto lg:bottom-6 lg:mx-0 lg:w-[430px]",
+        shown ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[calc(100%+40px)] opacity-0"
+      )}
+      inert={!shown}
+    >
+      <div className="flex items-center gap-3">
+        <CompanyLogo name={name} size={52} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[18px] leading-[1.4] font-semibold text-label">{name}</h2>
+          <p className="mt-0.5 truncate text-[13px] leading-[1.5] text-label-secondary tabular-nums">
+            {list.length > 0 ? `${faNumber(list.length)} فرصت باز` : "فعلاً فرصت بازی نداره"}
+            {list.length > 0 && known && Number.isFinite(nearest) ? ` • نزدیک‌ترین ${faDigits(nearest)} دقیقه از خونه‌ت` : ""}
+          </p>
+        </div>
+      </div>
+      {roles.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {roles.map((role) => (
+            <span className="flex h-7 items-center rounded-full bg-[#f2f2f7] px-2.5 text-[12px] text-label" key={role}>
+              {role}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <Link className={cn(CTA, "mt-4 gap-1")} href="/preview/company">
+        صفحه‌ی شرکت
+        <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
+      </Link>
+      {list.length > 0 ? (
+        <button
+          className="mt-1 h-11 w-full text-[15px] text-ios-blue outline-none"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            onList({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+          }}
+          type="button"
+        >
+          دیدن {faNumber(list.length)} فرصت این شرکت
+        </button>
+      ) : null}
+    </section>
+  )
 }
 
 function useRolling(target: number) {

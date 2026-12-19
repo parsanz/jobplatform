@@ -1,6 +1,7 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- static design assets exported from Figma */
 
+import { TowerControl } from "lucide-react"
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { faDigits, faNumber } from "@/lib/format/fa"
@@ -15,6 +16,16 @@ import { TehranMap, type Camera, type MapAnchor } from "./tehran-map"
 
 const A = "/figma/start"
 const BEARING = -18
+/** The first thing every visit sees: Tehran at an angle around the Milad Tower, before diving to home. */
+const MILAD: LngLat = [51.3753, 35.7448]
+/** Close enough for the tower to stand in 3D, tilted like the rest of the map. */
+const MILAD_VIEW = (boost: number, padding: ScreenPadding): Camera => ({
+  center: MILAD,
+  zoom: 14.5 + boost,
+  pitch: 58,
+  bearing: BEARING,
+  padding,
+})
 /** Closer in = steeper look, farther out = more of a bird's-eye view. */
 const TILT: Record<Commute, number> = { 5: 60, 15: 56, 30: 52, 45: 48 }
 /** A point this close to home is still «home». */
@@ -59,6 +70,12 @@ type SceneProps = {
   recenterKey: number
   /** The user has taken the camera (panned, zoomed, turned): keep it where they left it until something asks to move. */
   free: boolean
+  /** We know where home is; without it there is no «you», no reach ring, and the camera shows the whole city. */
+  homeKnown: boolean
+  /** Close enough (zoomed in, a tapped neighbourhood, or a search) to name the companies behind each opening. */
+  detail: boolean
+  /** A spot the user tapped: the camera glides in on it. */
+  target: { at: LngLat; zoom: number; key: number } | null
   onSelect: (id: string, from: { x: number; y: number }) => void
   onArrive: () => void
   onUserMove: () => void
@@ -84,6 +101,9 @@ export function CityScene({
   leaving,
   recenterKey,
   free,
+  homeKnown,
+  detail,
+  target,
   onSelect,
   onArrive,
   onUserMove,
@@ -96,6 +116,7 @@ export function CityScene({
     () => (window.matchMedia(WIDE).matches ? 0.6 : 0),
     () => 0
   )
+  const tilt = TILT[commute]
   const away = isAway(home, focus)
   const center = away ? focus : home
 
@@ -117,12 +138,15 @@ export function CityScene({
     if (leaving === "results") return flatCamera(center, commute)
     if (fit && !leaving) return { center: fit.center, zoom: fit.zoom, pitch: 24, bearing: BEARING, padding: fitPadding(padding) }
     if (leaving === "list") return { center, zoom: MAP_ZOOM[commute] - 1.6 + boost, pitch: 0, bearing: 0, padding }
-    return { center, zoom: MAP_ZOOM[commute] - 0.25 + boost, pitch: TILT[commute], bearing: BEARING, padding }
-  }, [boost, center, commute, fit, leaving, padding])
+    // No home yet: Tehran at an angle, the Milad Tower standing in the middle of the view.
+    if (!homeKnown && !target) return MILAD_VIEW(boost, padding)
+    if (target) return { center: target.at, zoom: target.zoom, pitch: tilt, bearing: BEARING, padding }
+    return { center, zoom: MAP_ZOOM[commute] - 0.25 + boost, pitch: tilt, bearing: BEARING, padding }
+  }, [boost, center, commute, fit, homeKnown, leaving, padding, target, tilt])
 
   // Once the user has the camera, only a real request (a new reach, a search, recentre, a new area, leaving)
   // moves it again; opening a card or exploring never yanks the map away from their zoom.
-  const trigger = `${intro}|${leaving}|${fitKey}|${commute}|${home.join(",")}|${recenterKey}|${boost}`
+  const trigger = `${intro}|${leaving}|${fitKey}|${commute}|${home.join(",")}|${recenterKey}|${boost}|${target?.key ?? 0}|${homeKnown}`
   const [held, setHeld] = useState({ trigger, camera: computed })
   const keep = free && held.trigger === trigger
   if (!keep && (held.trigger !== trigger || held.camera !== computed)) setHeld({ trigger, camera: computed })
@@ -137,7 +161,8 @@ export function CityScene({
 
   // Place names (quiet), except the ones under «you» and under the focus.
   for (const label of PLACES) {
-    if (distance(label.at, home) < 420 || (away && distance(label.at, focus) < 420)) continue
+    if (!homeKnown && label.name === "برج میلاد") continue
+    if ((homeKnown && distance(label.at, home) < 420) || (away && distance(label.at, focus) < 420)) continue
     anchors.push({
       id: `label-${label.name}`,
       at: label.at,
@@ -158,29 +183,52 @@ export function CityScene({
     })
   }
 
+  // Without a home, the city's landmark is the anchor of the view: a marker at the foot of the 3D tower.
+  if (!homeKnown)
+    anchors.push({
+      id: "landmark-milad",
+      at: MILAD,
+      z: 5,
+      collide: 0,
+      children: (
+        // Sits just below the tower's foot, so the 3D tower stands clear above it.
+        <div className="absolute left-0 top-0 -translate-x-1/2 translate-y-1.5">
+          <div className="city-pin flex flex-col items-center gap-1" data-label="true" data-shown={settled}>
+            <span className="flex size-9 items-center justify-center rounded-full border-[2.5px] border-white bg-[#5e5ce6] text-white shadow-[0_2px_8px_rgb(60_50_160/0.35)]">
+              <TowerControl aria-hidden="true" className="size-[18px]" strokeWidth={2} />
+            </span>
+            <span className="landmark-name whitespace-nowrap text-[14px] leading-none font-semibold text-label">برج میلاد</span>
+            <span className="landmark-name -mt-0.5 whitespace-nowrap text-[11px] leading-none text-label-secondary">نماد تهران</span>
+          </div>
+        </div>
+      ),
+    })
+
   // You (home)
-  anchors.push({
-    id: "you",
-    at: home,
-    z: 2,
-    children: (
-      <div className="absolute -left-8 -top-8 size-16">
-        <img alt="" className="city-radar absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
-        <img alt="" className="absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
-        <img alt="" className="absolute left-[15px] top-[15px] size-[34px] max-w-none" src={`${A}/you-ring.svg`} />
-        <img
-          alt=""
-          className="city-you absolute left-[21px] top-[21px] size-[22px] max-w-none"
-          data-intro={intro}
-          src={`${A}/you-dot.svg`}
-        />
-      </div>
-    ),
-  })
+  if (homeKnown)
+    anchors.push({
+      id: "you",
+      at: home,
+      z: 2,
+      children: (
+        <div className="absolute -left-8 -top-8 size-16">
+          <img alt="" className="city-radar absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
+          <img alt="" className="absolute inset-0 size-full max-w-none" src={`${A}/pulse.svg`} />
+          <img alt="" className="absolute left-[15px] top-[15px] size-[34px] max-w-none" src={`${A}/you-ring.svg`} />
+          <img
+            alt=""
+            className="city-you absolute left-[21px] top-[21px] size-[22px] max-w-none"
+            data-intro={intro}
+            src={`${A}/you-dot.svg`}
+          />
+        </div>
+      ),
+    })
 
   // Minute label on the near edge of the chosen ring (around home)
   for (const step of COMMUTE_STEPS) {
     const active = step === commute && settled && !fit
+    if (!homeKnown) continue
     anchors.push({
       id: `ring-${step}`,
       at: nearEdge(home, RING_METERS[step]),
@@ -203,7 +251,11 @@ export function CityScene({
   // Openings (or people): orange Karjoor pins, rising in a ripple from the centre
   listings.forEach((item, index) => {
     const active = item.id === selected
-    const delay = `${160 + Math.round(distance(item.at, center) * 0.4)}ms`
+    // Nearest first, a beat apart and capped, so even a wide view settles in well under a second.
+    const delay = `${120 + Math.min(index, 8) * 45}ms`
+    const named = detail && item.kind === "job" && item.company
+    // Minutes only mean something from a known home; otherwise say which neighbourhood it is in.
+    const where = homeKnown ? `${faDigits(item.trip.minutes)} دقیقه` : item.area
     anchors.push({
       id: item.id,
       at: item.at,
@@ -214,7 +266,7 @@ export function CityScene({
         <PinSlot active={active} delay={delay} shown={settled}>
           <button
             aria-label={
-              item.kind === "job" ? `${item.role}، ${item.company}، ${faDigits(item.trip.minutes)} دقیقه` : `${item.people} ${item.role}`
+              item.kind === "job" ? `${item.company}، ${item.role}، ${faDigits(item.trip.minutes)} دقیقه` : `${item.people} ${item.role}`
             }
             aria-pressed={active}
             className={cn(
@@ -235,9 +287,11 @@ export function CityScene({
               </span>
             )}
             <span className="flex flex-col items-start whitespace-nowrap leading-[1.5]">
-              <span className="text-[12px] font-semibold">{item.kind === "job" ? item.role : `${faNumber(item.people)} ${item.role}`}</span>
+              <span className="text-[12px] font-semibold">
+                {named ? item.company : item.kind === "job" ? item.role : `${faNumber(item.people)} ${item.role}`}
+              </span>
               <span className={cn("text-[10px]", active ? "text-white/85" : "text-label-secondary")}>
-                {item.kind === "job" ? `${faDigits(item.trip.minutes)} دقیقه` : "آماده‌ی کار"}
+                {named ? `${item.role} • ${where}` : item.kind === "job" ? where : "آماده‌ی کار"}
               </span>
             </span>
           </button>
@@ -294,7 +348,8 @@ export function CityScene({
       className="inset-0"
       duration={duration}
       heat={{ points: heatPoints, visible: role === "employer" && settled }}
-      initial={{ center: home, zoom: MAP_ZOOM[15] - 2.4 + boost, pitch: 0, bearing: 0, padding }}
+      // Every visit opens above the tower, flat and a little farther out, then dives in and tilts.
+      initial={{ center: MILAD, zoom: 12.3 + boost, pitch: 0, bearing: 0, padding }}
       move={move}
       onArrive={arrive}
       onExplore={onExplore}
@@ -303,8 +358,8 @@ export function CityScene({
       rings={{
         center: home,
         // A city-wide search isn't about the commute, so the reach rings step aside.
-        guides: fit ? [] : COMMUTE_STEPS.map((step) => RING_METERS[step]),
-        active: intro || fit ? 0 : RING_METERS[commute],
+        guides: fit || !homeKnown ? [] : COMMUTE_STEPS.map((step) => RING_METERS[step]),
+        active: intro || fit || !homeKnown ? 0 : RING_METERS[commute],
         organic: true,
       }}
     />

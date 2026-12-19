@@ -678,7 +678,7 @@
   }
   .city-pin[data-shown="false"] {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.86);
+    transform: translate3d(0, 8px, 0) scale(0.94);
     pointer-events: none;
     transition:
       transform 260ms var(--ease-ios),
@@ -687,10 +687,11 @@
   }
   /* Openings that come into view as you explore rise in where they stand; the ones already there stay put. */
   .city-pin[data-shown="true"] {
-    animation: pin-in 620ms var(--ease-out-expo) backwards;
+    animation: pin-in 560ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
   }
+  /* A short, soft rise (a few pixels, a hint of scale) so a whole neighbourhood can arrive without a jolt. */
   @keyframes pin-in {
-    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.9); }
+    from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.96); }
   }
   .city-pin .city-stem {
     transform-origin: 50% 100%;
@@ -792,6 +793,13 @@
   .map-label[data-shown="false"] {
     opacity: 0;
     transition-duration: 200ms;
+  }
+  /* Landmark names keep a white halo so they read over roads and buildings. */
+  .landmark-name {
+    text-shadow:
+      0 0 2px #fff,
+      0 0 6px #fff,
+      0 1px 1px rgb(255 255 255 / 0.9);
   }
   /* A label that would overlap a more important one steps back: the pin rests as a dot, a name fades. */
   .map-anchor[data-crowded="true"] .city-pin {
@@ -951,5 +959,33 @@
     .start-reveal {
       transition: opacity 200ms ease;
     }
+  }
+
+  /* A modest phone (few cores, little memory, slow line or «save data»): no live blur, no looping glow,
+     shorter entrances. Everything that still moves is transform/opacity, so it stays on the compositor. */
+  [data-lite="true"] .liquid-glass {
+    background: rgb(255 255 255 / 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-lite="true"] [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-lite="true"] .mesh-gradient {
+    animation: none;
+  }
+  [data-lite="true"] .mesh-grain,
+  [data-lite="true"] .city-radar,
+  [data-lite="true"] .city-shadow,
+  [data-lite="true"] .animate-ping {
+    display: none;
+  }
+  [data-lite="true"] .city-pin[data-shown="true"] {
+    animation-duration: 320ms;
+  }
+  [data-lite="true"] .here-scan {
+    animation: none;
+    opacity: 0;
   }
 }

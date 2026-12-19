@@ -99,20 +99,29 @@ const ROLES = [
   "مربی",
   "راننده‌ی پخش",
 ]
-const COMPANIES = [
-  "گروه آرمان",
-  "نوآوران پارس",
-  "پوشاک آرین",
-  "ستاره پخش",
-  "هایپر سبز",
-  "کافه نور",
-  "نان سحر",
-  "استودیو رنگ",
-  "فروشگاه شهر",
-  "کلینیک آرام",
-  "آموزشگاه مهر",
-  "فن‌آوران نیک",
-]
+/** Who plausibly hires each role, so a close-up map reads true: a bakery hires a baker, not a designer. */
+const COMPANIES: Record<string, string[]> = {
+  فروشنده: ["پوشاک آرین", "فروشگاه شهر", "هایپر سبز"],
+  حسابدار: ["گروه آرمان", "نوآوران پارس", "ستاره پخش", "فن‌آوران نیک", "کلینیک آرام"],
+  برنامه‌نویس: ["نوآوران پارس", "فن‌آوران نیک", "استودیو رنگ", "گروه آرمان"],
+  باریستا: ["کافه نور", "کافه نارنج"],
+  انباردار: ["ستاره پخش", "هایپر سبز", "فروشگاه شهر"],
+  صندوقدار: ["هایپر سبز", "فروشگاه شهر", "نان سحر", "کافه نور"],
+  منشی: ["کلینیک آرام", "گروه آرمان", "آموزشگاه مهر"],
+  "کارشناس فروش": ["گروه آرمان", "ستاره پخش", "نوآوران پارس", "پوشاک آرین"],
+  پیک: ["ستاره پخش", "هایپر سبز", "نان سحر", "کافه نور"],
+  آشپز: ["رستوران سرو", "کافه نور", "کافه نارنج"],
+  پرستار: ["کلینیک آرام", "درمانگاه امید"],
+  تکنسین: ["فن‌آوران نیک", "کلینیک آرام", "درمانگاه امید"],
+  "طراح گرافیک": ["استودیو رنگ", "نوآوران پارس", "پوشاک آرین"],
+  "کارمند اداری": ["گروه آرمان", "آموزشگاه مهر", "ستاره پخش"],
+  نانوا: ["نان سحر", "نان داغ"],
+  مربی: ["آموزشگاه مهر", "باشگاه پویا"],
+  "راننده‌ی پخش": ["ستاره پخش", "هایپر سبز", "نان سحر"],
+}
+
+/** Every hiring company on the map, for search by name. */
+export const WORLD_COMPANIES = [...new Set(Object.values(COMPANIES).flat())]
 
 export type WorldJob = { id: string; role: string; company: string; at: LngLat; people: number }
 
@@ -149,12 +158,14 @@ export function jobsAround(center: LngLat, radius: number, limit: number, avoid?
         if (avoid && distance(at, avoid.at) < avoid.radius) continue
         const d = distance(at, center)
         if (d > radius) continue
+        const role = ROLES[Math.floor(hash(x, y, i + 21) * ROLES.length)]
+        const hirers = COMPANIES[role] ?? ["گروه آرمان"]
         found.push({
           d,
           job: {
             id: `w${x}_${y}_${i}`,
-            role: ROLES[Math.floor(hash(x, y, i + 21) * ROLES.length)],
-            company: COMPANIES[Math.floor(hash(x, y, i + 31) * COMPANIES.length)],
+            role,
+            company: hirers[Math.floor(hash(x, y, i + 31) * hirers.length)],
             at,
             people: 12 + Math.floor(hash(x, y, i + 41) * 120),
           },

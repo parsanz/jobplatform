@@ -68,7 +68,7 @@ type Props = {
 const BLUE = "#007aff"
 const TILES = "https://tiles.openfreemap.org"
 const FLY_MS = 2600
-const DIVE_MS = 2400
+const DIVE_MS = 1700
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 /** Camera glides: quick to respond, long soft landing (no overshoot). */
@@ -76,12 +76,15 @@ const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4)
 const easeOutExpo = (t: number) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t))
 
 /** Older phones, low memory or a slow / data-saving connection get a flat, lighter map. */
-function isLite() {
+/** A modest phone, a slow line or «save data»: draw less and keep every motion on the compositor. */
+export function isLite() {
   if (typeof navigator === "undefined") return false
   const nav = navigator as Navigator & {
     deviceMemory?: number
     connection?: { saveData?: boolean; effectiveType?: string }
   }
+  // ?lite=1 forces it, so the light version can be checked on any machine.
+  if (/[?&]lite=1/.test(window.location.search)) return true
   return (
     (nav.deviceMemory ?? 8) <= 4 ||
     (nav.hardwareConcurrency ?? 8) <= 4 ||
@@ -126,8 +129,8 @@ export function TehranMap({
   const [painted, setPainted] = useState(false)
 
   /* ---------- Place the React anchors on the map ---------- */
-  const place = useRef((measure = false) => void measure)
-  place.current = (measure = false) => {
+  const place = useRef((measure = false, collide = true) => void [measure, collide])
+  place.current = (measure = false, collide = true) => {
     const map = mapRef.current
     if (!map) return
     const box = map.getContainer()
@@ -149,7 +152,7 @@ export function TehranMap({
       // Farther away (higher on the screen) reads a little smaller, like real objects on a tilted ground.
       const scale = anchor.depth ? Math.max(0.72, 1 - (1 - point.y / height) * 0.3 * tilt) : 1
       el.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`
-      if (anchor.collide === undefined) continue
+      if (anchor.collide === undefined || !collide) continue
       const label = el.querySelector<HTMLElement>('[data-label="true"][data-shown="true"]')
       if (!label) {
         if (el.dataset.crowded) delete el.dataset.crowded
@@ -219,7 +222,9 @@ export function TehranMap({
         if (initial.padding) map.setPadding(initial.padding)
         if (attribution) map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left")
         mapRef.current = map
-        map.on("move", () => place.current())
+        // On a modest phone, pins just ride along while the map moves; who steps back is settled when it stops.
+        map.on("move", () => place.current(false, !lite))
+        if (lite) map.on("moveend", () => place.current(false, true))
         let userMoving = false
         // Wheel and pinch zooms don't always carry their original event, so remember the last hand on the map.
         let touchedAt = 0
@@ -240,7 +245,6 @@ export function TehranMap({
         map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true, map?.getZoom() ?? 0))
         map.on("load", () => {
           if (cancelled || !map) return
-          setPainted(true)
           map.addSource("rings", { type: "geojson", data: emptyCollection() })
           map.addSource("active-ring", {
             type: "geojson",
@@ -298,7 +302,17 @@ export function TehranMap({
               "line-width": 2.5,
             },
           })
-          setReady(true)
+          // Show the map only once its first tiles are drawn (or after 1.5s on a slow line), then start the
+          // opening camera move a beat later, so the dive happens in view instead of behind a blank screen.
+          let revealed = false
+          const reveal = () => {
+            if (revealed || cancelled) return
+            revealed = true
+            setPainted(true)
+            window.setTimeout(() => !cancelled && setReady(true), 220)
+          }
+          map.once("idle", reveal)
+          window.setTimeout(reveal, 1500)
         })
       })
       .catch(() => {
@@ -721,6 +735,10 @@ function jobinoStyle(lite: boolean): StyleSpecification {
   } as StyleSpecification
 }
 
+const TOP = ["coalesce", ["get", "render_height"], 9]
+const BASE = ["coalesce", ["get", "render_min_height"], 0]
+const TALL = [">", ["coalesce", ["get", "render_height"], 0], 120]
+
 function buildings3d() {
   return {
     id: "building-3d",
@@ -730,9 +748,13 @@ function buildings3d() {
     minzoom: 13,
     paint: {
       "fill-extrusion-color": "#f6f7fb",
-      "fill-extrusion-opacity": 0.94,
-      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.2, ["coalesce", ["get", "render_height"], 9]],
+      // Fully opaque: stacked parts (the Milad Tower is many) would otherwise show through each other.
+      "fill-extrusion-opacity": 1,
+      // Base and top rise together while the camera comes down; a fixed base above a still-growing top made the
+      // upper parts of tall buildings vanish at some zooms.
+      // Tall landmarks (the Milad Tower) stand at full height at every zoom, so they never sink into the map.
+      "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, ["case", TALL, BASE, 0], 14.2, BASE],
+      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, ["case", TALL, TOP, 0], 14.2, TOP],
       "fill-extrusion-vertical-gradient": true,
     },
   } as const
