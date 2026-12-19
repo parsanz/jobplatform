@@ -6,7 +6,7 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 
 const TABS = [
-  { href: "/preview/start?as=employer", label: "نیروها", icon: MapPinned },
+  { href: "/?as=employer", label: "نیروها", icon: MapPinned },
   { href: "/employer/jobs", label: "آگهی‌های من", icon: Briefcase },
   { href: "/employer/applicants", label: "متقاضی‌ها", icon: UsersRound },
   { href: "/employer/company", label: "شرکت", icon: Building2 },

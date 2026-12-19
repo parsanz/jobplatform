@@ -1,7 +1,7 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- static design assets exported from Figma / brand files */
 
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, MapPin, Search, X } from "lucide-react"
+import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, Hand, MapPin, Search, X } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
@@ -13,7 +13,8 @@ import { faDigits, faNumber } from "@/lib/format/fa"
 import { cn } from "@/lib/utils"
 import { showToast } from "@/stores/toast-store"
 
-import { AREA_CENTER, AREAS, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
+import { StartDeck, type DeckOrigin } from "./start-deck"
+import { AREA_CENTER, AREAS, MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
 import { EmployerTabBar } from "./start-employer-tabs"
 import { headlineCount, listingsFor, type Listing } from "./start-listing"
 import { CompanyLogo } from "./start-logos"
@@ -30,7 +31,7 @@ const SUGGESTIONS = ["فروشنده", "حسابدار", "برنامه‌نوی�
 
 /** What the map keeps clear, so pins never hide behind the hero or the card. */
 const PAD = {
-  phone: { closed: { top: 252, bottom: 150, left: 0, right: 0 }, open: { top: 196, bottom: 392, left: 0, right: 0 } },
+  phone: { closed: { top: 300, bottom: 150, left: 0, right: 0 }, open: { top: 196, bottom: 392, left: 0, right: 0 } },
   wide: { closed: { top: 90, bottom: 40, left: 0, right: 480 }, open: { top: 90, bottom: 40, left: 0, right: 480 } },
 } satisfies Record<string, Record<string, ScreenPadding>>
 
@@ -71,6 +72,13 @@ export function StartFlow() {
   const [area, setArea] = useState(AREAS[0])
   const [placeOpen, setPlaceOpen] = useState(false)
   const [focus, setFocus] = useState<LngLat | null>(null)
+  const [panning, setPanning] = useState(false)
+  /** The zoom the user left the map at (null = as we framed it). */
+  const [zoom, setZoom] = useState<number | null>(null)
+  /** Has the user moved the map yet? Until then the pill teaches «drag the map». */
+  const [explored, setExplored] = useState(false)
+  const [deck, setDeck] = useState<{ items: Listing[]; title: string; subtitle: string; origin: DeckOrigin | null } | null>(null)
+  const deckId = params.get("deck")
 
   const wide = useSyncExternalStore(
     subscribeWide,
@@ -81,12 +89,15 @@ export function StartFlow() {
   const seeker = role === "seeker"
 
   const home = AREA_CENTER[area] ?? AREA_CENTER["مرزداران"]
-  const away = isAway(home, focus) && !searching
+  // Zoomed out = a wider look, so more of the city counts even if the centre barely moved.
+  const zoomedOut = zoom === null ? 0 : Math.max(0, MAP_ZOOM[commute] - 0.25 + (wide ? 0.6 : 0) - zoom)
+  const reach = Math.round(Math.min(7000, Math.max(700, 1500 * Math.pow(2, zoomedOut))))
+  const away = focus !== null && (isAway(home, focus) || zoomedOut > 0.6) && !searching
   const here = away ? describePlace(home, focus, role, commute) : null
   const listings = useMemo(
-    () => listingsFor({ role, home, focus: away ? focus : null, commute, query: deferredQuery }),
+    () => listingsFor({ role, home, focus: away ? focus : null, commute, query: deferredQuery, reach }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, home, away, focus?.[0], focus?.[1], commute, deferredQuery]
+    [role, home, away, focus?.[0], focus?.[1], commute, deferredQuery, reach]
   )
   const fitTo = useMemo(() => (searching && listings.length > 0 ? listings.map((item) => item.at) : null), [searching, listings])
   const activeId = listings.some((item) => item.id === selected) ? selected : open ? (listings[0]?.id ?? null) : null
@@ -108,39 +119,57 @@ export function StartFlow() {
     setSelected(null)
   }, [])
 
-  const scrollToCard = (id: string) => {
-    window.clearTimeout(steering.current)
-    steering.current = window.setTimeout(() => (steering.current = 0), 700)
-    window.setTimeout(() => {
-      railRef.current
-        ?.querySelector<HTMLElement>(`[data-card="${id}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" })
-    }, 60)
-  }
-
   /* ---------- Map ---------- */
   const arrive = useCallback(() => setIntro(false), [])
-  const userMoved = useCallback(() => setMoved(true), [])
+  const userMoved = useCallback(() => {
+    setMoved(true)
+    setPanning(true)
+    setExplored(true)
+  }, [])
   const explore = useCallback(
-    (at: LngLat) => {
+    (at: LngLat, tapped: boolean, nextZoom: number) => {
+      setPanning(false)
       if (leaving || view !== "map") return
-      if (open) {
-        close()
+      // A tap on the map only puts the card away; it never moves the camera.
+      if (tapped) {
+        if (open) close()
         return
       }
       setMoved(true)
+      setZoom(nextZoom)
       setFocus(at)
     },
     [close, leaving, open, view]
   )
-  const selectFromMap = (id: string) => {
+  /* ---------- A place's cards, one at a time ---------- */
+  const deckTitle = searching ? deferredQuery.trim() : seeker ? `فرصت‌های ${placeLabel}` : `نیروهای ${placeLabel}`
+  const deckSubtitle = searching
+    ? `${faNumber(listings.length)} فرصت در ${city} • نزدیک‌ترها اول`
+    : here
+      ? `نزدیک‌ترین ${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} • ${faDigits(here.trip.minutes)} دقیقه ${TRIP_LABEL[here.trip.mode]} از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`
+      : `${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} تا ${faDigits(commute)} دقیقه از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`
+  const openDeck = (id: string | null, origin: DeckOrigin | null) => {
+    if (listings.length === 0) return
     setSelected(id)
-    lift()
-    scrollToCard(id)
+    setDeck({ items: listings, title: deckTitle, subtitle: deckSubtitle, origin })
+    const next = new URLSearchParams(params.toString())
+    next.set("deck", id ?? listings[0].id)
+    window.history.pushState(null, "", `${pathname}?${next.toString()}`)
   }
+  const closeDeck = useCallback(() => {
+    if (window.history.length > 1 && deck) window.history.back()
+    else {
+      const next = new URLSearchParams(params.toString())
+      next.delete("deck")
+      const rest = next.toString()
+      window.history.replaceState(null, "", rest ? `${pathname}?${rest}` : pathname)
+    }
+  }, [deck, params, pathname])
+  const selectFromMap = (id: string, from: DeckOrigin) => openDeck(id, from)
   const recenter = () => {
     setMoved(false)
     setFocus(null)
+    setZoom(null)
     setRecenterKey((key) => key + 1)
   }
 
@@ -239,6 +268,7 @@ export function StartFlow() {
       setArea(nextArea)
       setMoved(false)
       setFocus(null)
+      setZoom(null)
       setIntro(true)
     }
   }
@@ -258,7 +288,8 @@ export function StartFlow() {
         onArrive={arrive}
         onExplore={explore}
         onSelect={selectFromMap}
-        onShowHere={showResults}
+        onShowHere={(from) => openDeck(listings[0]?.id ?? null, from)}
+        free={moved}
         onUserMove={userMoved}
         padding={padding}
         recenterKey={recenterKey}
@@ -271,7 +302,7 @@ export function StartFlow() {
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 z-10 [mask-image:linear-gradient(to_bottom,black_55%,transparent)] transition-[height,opacity] duration-700 ease-ios",
-          open ? "h-[230px]" : "h-[300px]",
+          open ? "h-[230px]" : "h-[350px]",
           "lg:h-[400px] lg:[mask-image:linear-gradient(to_bottom,black_45%,transparent)]",
           gone && "opacity-0"
         )}
@@ -287,7 +318,13 @@ export function StartFlow() {
         data-gone={gone}
       >
         <div className="start-rise flex h-10 items-center justify-between px-1 lg:px-0">
-          <img alt="کارجور" className="h-[26px] w-auto lg:hidden" height={26} src="/brand/karjoor-logo.png" width={65} />
+          <img
+            alt="کارجور"
+            className="h-[34px] w-auto drop-shadow-[0_1px_0_rgb(255_255_255/0.9)] lg:hidden"
+            height={34}
+            src="/brand/karjoor-logo.png"
+            width={85}
+          />
           <div aria-label="نقش" className="flex rounded-full bg-white/50 p-[3px] backdrop-blur-md" role="radiogroup">
             {(["seeker", "employer"] as const).map((item) => (
               <button
@@ -320,10 +357,32 @@ export function StartFlow() {
               key={role}
               style={{ animationDelay: "60ms" }}
             >
-              {seeker ? "کار خوب، همین نزدیکی" : "نیروی خوب، همین نزدیکی"}
+              {seeker ? (
+                <>
+                  کار نزدیک خونه‌ت رو
+                  <br />
+                  اینجا پیدا کن
+                </>
+              ) : (
+                <>
+                  نیروی نزدیک کسب‌وکارت رو
+                  <br />
+                  اینجا پیدا کن
+                </>
+              )}
             </h1>
-            <p className="start-rise mt-0.5 text-[14px] leading-[1.6] text-label/60 tabular-nums" style={{ animationDelay: "100ms" }}>
-              {faNumber(count)} {seeker ? "فرصت شغلی" : "نفر آماده‌ی کار"} {here ? `در ${here.name}` : `اطراف ${placeLabel}`}
+            <p
+              className="start-rise mt-1 flex items-center gap-1.5 text-[14px] leading-[1.6] text-label/60 tabular-nums"
+              style={{ animationDelay: "100ms" }}
+            >
+              <span aria-hidden="true" className="relative flex size-2">
+                <span className="absolute inset-0 animate-ping rounded-full bg-[#34c759]/50 motion-reduce:hidden" />
+                <span className="relative size-2 rounded-full bg-[#34c759]" />
+              </span>
+              <span>
+                <span className="text-label">{faNumber(count)}</span> {seeker ? "آگهی فعال" : "نفر آماده‌ی کار"}{" "}
+                {here ? `در ${here.name}` : `اطراف ${placeLabel}`}
+              </span>
             </p>
           </div>
         </div>
@@ -405,16 +464,25 @@ export function StartFlow() {
         className={cn(
           "liquid-glass ios-press absolute inset-x-0 bottom-[calc(max(12px,env(safe-area-inset-bottom))+84px)] z-20 mx-auto flex h-11 w-fit items-center gap-2 rounded-full ps-4 pe-3 text-[14px] text-label outline-none",
           "transition-[opacity,transform] duration-500 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:start-[478px] lg:end-6 lg:bottom-8",
-          open || gone || intro ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
+          open || gone || intro || panning ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
         )}
         onClick={lift}
         tabIndex={open ? -1 : 0}
         type="button"
       >
-        <span className="tabular-nums">
-          <span className="font-medium">{faNumber(total)}</span> {seeker ? "فرصت شغلی همین اطراف" : "نفر آماده‌ی کار همین اطراف"}
-        </span>
-        <ChevronDown aria-hidden="true" className="size-4 rotate-180 text-label-secondary" strokeWidth={2.2} />
+        {explored ? (
+          <span className="start-rise flex items-center gap-2 tabular-nums" key="count">
+            <span>
+              <span className="font-medium">{faNumber(total)}</span> {seeker ? "فرصت" : "نفر"} {here ? `در ${here.name}` : "همین اطراف"}
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 rotate-180 text-label-secondary" strokeWidth={2.2} />
+          </span>
+        ) : (
+          <span className="flex items-center gap-2" key="hint">
+            <Hand aria-hidden="true" className="drag-hint size-[18px] text-ios-blue" strokeWidth={1.9} />
+            {seeker ? "نقشه رو بکش، کارهای هر محله رو ببین" : "نقشه رو بکش، نیروهای هر محله رو ببین"}
+          </span>
+        )}
       </button>
 
       <button
@@ -489,7 +557,10 @@ export function StartFlow() {
                   commute === step ? "bg-white font-medium text-label shadow-[0_1px_3px_rgb(0_0_0/0.10)]" : "text-label-secondary"
                 )}
                 key={step}
-                onClick={() => setCommute(step)}
+                onClick={() => {
+                  setCommute(step)
+                  setZoom(null)
+                }}
                 role="radio"
                 type="button"
               >
@@ -516,6 +587,7 @@ export function StartFlow() {
                 item={item}
                 key={item.id}
                 onHover={() => wide && setSelected(item.id)}
+                onOpen={(from) => openDeck(item.id, from)}
               />
             ))
           ) : (
@@ -565,6 +637,17 @@ export function StartFlow() {
           {seeker ? <SeekerTabBar /> : <EmployerTabBar />}
         </div>
       ) : null}
+
+      <StartDeck
+        items={deck?.items ?? listings}
+        onClose={closeDeck}
+        open={deckId !== null}
+        origin={deck?.origin ?? null}
+        seeker={seeker}
+        startId={deckId}
+        subtitle={deck?.subtitle ?? deckSubtitle}
+        title={deck?.title ?? deckTitle}
+      />
 
       {view !== "map" ? (
         <StartResults
@@ -697,10 +780,26 @@ function ListingMark({ item, size }: { item: Listing; size: number }) {
 }
 
 /** One opening (or group of people nearby); its twin pin stands on the map. */
-function ListingCard({ item, active, index, onHover }: { item: Listing; active: boolean; index: number; onHover: () => void }) {
+function ListingCard({
+  item,
+  active,
+  index,
+  onHover,
+  onOpen,
+}: {
+  item: Listing
+  active: boolean
+  index: number
+  onHover: () => void
+  onOpen: (from: DeckOrigin) => void
+}) {
   const [saved, setSaved] = useState(false)
+  const open = (element: HTMLElement) => {
+    const box = element.getBoundingClientRect()
+    onOpen({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+  }
   return (
-    <Link
+    <div
       className={cn(
         "start-rise ios-press flex w-[282px] shrink-0 snap-start flex-col gap-3 rounded-[26px] p-3.5 outline-none transition-[background-color,box-shadow] duration-300 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:w-full",
         active
@@ -708,8 +807,16 @@ function ListingCard({ item, active, index, onHover }: { item: Listing; active: 
           : "bg-white/62 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.7)] hover:bg-white/85"
       )}
       data-card={item.id}
-      href="/preview/job"
+      onClick={(event) => open(event.currentTarget)}
       onFocus={onHover}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          open(event.currentTarget)
+        }
+      }}
+      role="button"
+      tabIndex={0}
       onMouseEnter={onHover}
       style={{ animationDelay: `${180 + Math.min(index, 4) * 60}ms` }}
     >
@@ -755,7 +862,7 @@ function ListingCard({ item, active, index, onHover }: { item: Listing; active: 
         ) : null}
         {item.partTime ? <span className="flex h-7 items-center rounded-full bg-black/[0.04] px-2.5">پاره‌وقت</span> : null}
       </span>
-    </Link>
+    </div>
   )
 }
 

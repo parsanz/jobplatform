@@ -2,7 +2,7 @@
    things. Near home they are the hand-placed pins; anywhere else, the jobs (or people) of that spot. */
 
 import { COUNTS, JOB_PINS, TALENT_PINS, pinToMap, type Commute, type LngLat, type Role } from "./start-data"
-import { jobsAround, placeName, tripFrom, type Trip } from "./start-world"
+import { distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
 
 export type Listing = {
   id: string
@@ -70,6 +70,7 @@ export function listingsFor({
   focus,
   commute,
   query,
+  reach = 1500,
 }: {
   role: Role
   home: LngLat
@@ -78,6 +79,8 @@ export function listingsFor({
   commute: Commute
   /** What the user searched for; results come from a wider area so the map can show «all accountants». */
   query: string
+  /** How far around the focus to look, in metres (wider when the map is zoomed out). */
+  reach?: number
 }): Listing[] {
   const searching = query.trim().length > 0
   if (focus || searching) {
@@ -86,12 +89,19 @@ export function listingsFor({
       !focus && searching
         ? listingsFor({ role, home, focus: null, commute: 45, query: "" }).filter((item) => matchesQuery(item.role, item.company, query))
         : []
-    const world = jobsAround(center, searching ? 3600 : 1100, searching ? 160 : 12, { at: home, radius: 1700 })
-      .filter((job) => matchesQuery(job.role, job.company, query))
-      .slice(0, searching ? 16 - designed.length : 12)
+    // Hand-placed pins only exist around home in the default view, so only a search needs to step around them.
+    const world = jobsAround(
+      center,
+      searching ? 3600 : reach,
+      searching ? 160 : 90,
+      searching ? { at: home, radius: 1700 } : undefined
+    ).filter((job) => matchesQuery(job.role, job.company, query))
+    // Exploring: spread the picks over the whole view (spacing grows with the zoom-out), so every pin has room
+    // for its title instead of a crowd of dots around the centre.
+    const picked = searching ? world.slice(0, 16 - designed.length) : spread(world, reach * 0.3, 12)
     return [
       ...designed,
-      ...world.map((job): Listing => ({
+      ...picked.map((job): Listing => ({
         id: job.id,
         kind: role === "seeker" ? "job" : "people",
         role: job.role,
@@ -152,4 +162,14 @@ export function headlineCount(base: number, query: string) {
 
 export function baseCount(role: Role, commute: Commute) {
   return COUNTS[role][commute]
+}
+
+/** Nearest first, but never two closer than `gap` metres. */
+function spread(jobs: WorldJob[], gap: number, limit: number) {
+  const out: WorldJob[] = []
+  for (const job of jobs) {
+    if (out.every((other) => distance(other.at, job.at) >= gap)) out.push(job)
+    if (out.length === limit) break
+  }
+  return out
 }

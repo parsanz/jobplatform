@@ -295,7 +295,7 @@ function JobsResults({
         </ul>
       </section>
 
-      <SeekerTabBar appearancePath="/preview/home" />
+      <SeekerTabBar />
     </>
   )
 }

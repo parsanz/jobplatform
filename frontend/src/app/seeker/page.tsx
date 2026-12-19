@@ -1,5 +1,12 @@
-import { SeekerHomeLive } from "@/components/seeker/home/home-live"
+import { Suspense } from "react"
 
+import { StartFlow } from "@/components/seeker/start/start-flow"
+
+/** Signed in or not, home is the map of jobs around you. */
 export default function SeekerHomePage() {
-  return <SeekerHomeLive />
+  return (
+    <Suspense fallback={null}>
+      <StartFlow />
+    </Suspense>
+  )
 }

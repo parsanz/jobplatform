@@ -1,9 +1,15 @@
-import { HomePreview } from "@/components/seeker/home/home-preview"
+import { Suspense } from "react"
+
+import { StartFlow } from "@/components/seeker/start/start-flow"
 
 /**
- * The app opens straight into the seeker home.
- * Sample data for now; switch to SeekerHomeLive once guests can browse the live API from here.
+ * The app opens straight onto the map: jobs near you, the place to start for seekers and employers alike.
+ * Sample data for now. The previous card-based home stays at /preview/home.
  */
 export default function Home() {
-  return <HomePreview />
+  return (
+    <Suspense fallback={null}>
+      <StartFlow />
+    </Suspense>
+  )
 }

@@ -1,7 +1,7 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- static design assets exported from Figma */
 
-import { useMemo, useRef, useSyncExternalStore } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { faDigits, faNumber } from "@/lib/format/fa"
 import { cn } from "@/lib/utils"
@@ -57,11 +57,13 @@ type SceneProps = {
   /** Levelling out on the way to the results, or pulling away to the plain list. */
   leaving: "results" | "list" | null
   recenterKey: number
-  onSelect: (id: string) => void
+  /** The user has taken the camera (panned, zoomed, turned): keep it where they left it until something asks to move. */
+  free: boolean
+  onSelect: (id: string, from: { x: number; y: number }) => void
   onArrive: () => void
   onUserMove: () => void
-  onExplore: (at: LngLat, tapped: boolean) => void
-  onShowHere: () => void
+  onExplore: (at: LngLat, tapped: boolean, zoom: number) => void
+  onShowHere: (from: { x: number; y: number }) => void
 }
 
 /**
@@ -81,6 +83,7 @@ export function CityScene({
   intro,
   leaving,
   recenterKey,
+  free,
   onSelect,
   onArrive,
   onUserMove,
@@ -110,12 +113,20 @@ export function CityScene({
     [fitKey, padding]
   )
 
-  const camera: Camera = useMemo(() => {
+  const computed: Camera = useMemo(() => {
     if (leaving === "results") return flatCamera(center, commute)
     if (fit && !leaving) return { center: fit.center, zoom: fit.zoom, pitch: 24, bearing: BEARING, padding: fitPadding(padding) }
     if (leaving === "list") return { center, zoom: MAP_ZOOM[commute] - 1.6 + boost, pitch: 0, bearing: 0, padding }
     return { center, zoom: MAP_ZOOM[commute] - 0.25 + boost, pitch: TILT[commute], bearing: BEARING, padding }
   }, [boost, center, commute, fit, leaving, padding])
+
+  // Once the user has the camera, only a real request (a new reach, a search, recentre, a new area, leaving)
+  // moves it again; opening a card or exploring never yanks the map away from their zoom.
+  const trigger = `${intro}|${leaving}|${fitKey}|${commute}|${home.join(",")}|${recenterKey}|${boost}`
+  const [held, setHeld] = useState({ trigger, camera: computed })
+  const keep = free && held.trigger === trigger
+  if (!keep && (held.trigger !== trigger || held.camera !== computed)) setHeld({ trigger, camera: computed })
+  const camera = keep ? held.camera : computed
 
   const move = intro ? (landedOnce.current ? "fly" : "dive") : "ease"
   const duration = intro ? undefined : leaving === "results" ? 620 : leaving === "list" ? 560 : 1000
@@ -212,7 +223,7 @@ export function CityScene({
               BUBBLE_SHADOW,
               active ? "scale-[1.06] bg-brand-navy text-white" : "bg-white text-label"
             )}
-            onClick={() => onSelect(item.id)}
+            onClick={(event) => onSelect(item.id, centerOf(event.currentTarget))}
             tabIndex={settled ? 0 : -1}
             type="button"
           >
@@ -245,6 +256,11 @@ export function CityScene({
       collide: -2,
       children: (
         <>
+          <span
+            aria-hidden="true"
+            className="here-scan pointer-events-none absolute left-0 top-0 size-[260px] rounded-full border-2 border-brand-navy/25 bg-brand-navy/[0.06]"
+            key={`scan-${focus[0]},${focus[1]}`}
+          />
           <span className="here-dot absolute -left-[7px] -top-[7px] size-3.5 rounded-full border-[3px] border-white bg-brand-navy shadow-[0_1px_4px_rgb(0_0_0/0.25)]" />
           <div className="map-stand pb-3">
             <div className="city-pin" data-label="true" data-shown={settled} key={`${focus[0]},${focus[1]}`}>
@@ -253,7 +269,7 @@ export function CityScene({
                   "ios-press pointer-events-auto flex flex-col items-center rounded-[18px] bg-white/92 px-3.5 py-2 backdrop-blur-[8px] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
                   LABEL_SHADOW
                 )}
-                onClick={onShowHere}
+                onClick={(event) => onShowHere(centerOf(event.currentTarget))}
                 tabIndex={settled ? 0 : -1}
                 type="button"
               >
@@ -323,7 +339,12 @@ export function PinSlot({
         style={{ transitionDelay: delay }}
       />
       <div className="map-stand">
-        <div className="city-pin flex flex-col items-center" data-label="true" data-shown={shown} style={{ transitionDelay: delay }}>
+        <div
+          className="city-pin flex flex-col items-center"
+          data-label="true"
+          data-shown={shown}
+          style={{ transitionDelay: delay, animationDelay: delay }}
+        >
           {children}
           <span className={cn("city-stem h-[20px] w-0.5", active ? "bg-brand-navy" : "bg-white")} />
           <span
@@ -389,4 +410,9 @@ function subscribeWide(onChange: () => void) {
 function nearEdge(center: LngLat, radius: number): LngLat {
   const azimuth = ((BEARING + 180) * Math.PI) / 180
   return offsetBy(center, Math.sin(azimuth) * radius, Math.cos(azimuth) * radius)
+}
+
+function centerOf(element: HTMLElement) {
+  const box = element.getBoundingClientRect()
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
 }

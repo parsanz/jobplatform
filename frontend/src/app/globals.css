@@ -685,6 +685,13 @@
       opacity 180ms var(--ease-ios);
     transition-delay: 0ms !important;
   }
+  /* Openings that come into view as you explore rise in where they stand; the ones already there stay put. */
+  .city-pin[data-shown="true"] {
+    animation: pin-in 620ms var(--ease-out-expo) backwards;
+  }
+  @keyframes pin-in {
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.9); }
+  }
   .city-pin .city-stem {
     transform-origin: 50% 100%;
     transition: transform 600ms var(--ease-out-expo) 80ms;
@@ -835,6 +842,51 @@
     from { opacity: 0; transform: translate3d(0, 18px, 0); }
   }
 
+  /* A place's cards grow out of the tapped pin and fold back into it. */
+  .start-deck {
+    clip-path: circle(28px at var(--deck-x) var(--deck-y));
+    transition: clip-path 420ms var(--ease-ios);
+  }
+  .start-deck[data-shown="true"] {
+    clip-path: circle(150vmax at var(--deck-x) var(--deck-y));
+    transition: clip-path 640ms var(--ease-ios);
+  }
+  .start-deck .deck-body {
+    opacity: 0;
+    transform: scale(0.96);
+    transform-origin: var(--deck-x) var(--deck-y);
+    transition:
+      opacity 200ms var(--ease-ios),
+      transform 420ms var(--ease-ios);
+  }
+  .start-deck[data-shown="true"] .deck-body {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 360ms var(--ease-out-expo) 80ms,
+      transform 640ms var(--ease-out-expo);
+  }
+  .deck-card {
+    animation: start-rise 760ms var(--ease-out-expo) backwards;
+  }
+  /* A soft sweep where the map came to rest: «looking here». */
+  .here-scan {
+    animation: here-scan 1100ms var(--ease-out-expo) both;
+  }
+  @keyframes here-scan {
+    from { opacity: 0.6; transform: translate(-50%, -50%) scale(0.15); }
+    to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  }
+  /* «Drag the map» hint: a hand that nudges side to side. */
+  .drag-hint {
+    animation: drag-hint 2400ms cubic-bezier(0.77, 0, 0.175, 1) infinite;
+  }
+  @keyframes drag-hint {
+    0%, 100% { transform: translateX(0); }
+    30% { transform: translateX(-5px); }
+    60% { transform: translateX(4px); }
+  }
+
   /* Voice bars while listening. */
   .voice-bar {
     transform-origin: 50% 50%;
@@ -863,8 +915,24 @@
     .city-pin[data-shown="false"] {
       transform: none;
     }
+    .start-deck,
+    .start-deck[data-shown="true"] {
+      clip-path: none;
+      opacity: 0;
+      transition: opacity 240ms ease;
+    }
+    .start-deck[data-shown="true"] {
+      opacity: 1;
+    }
+    .start-deck .deck-body {
+      transform: none;
+    }
     .city-radar,
     .here-dot,
+    .here-scan,
+    .city-pin[data-shown="true"],
+    .drag-hint,
+    .deck-card,
     .city-heat,
     .voice-bar,
     .start-rise {

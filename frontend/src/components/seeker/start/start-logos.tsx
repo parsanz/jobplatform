@@ -185,3 +185,8 @@ export function CompanyLogo({ name, size = 44, className }: { name: string; size
     </span>
   )
 }
+
+/** The company's soft brand colour, for panels that sit behind its logo. */
+export function companyTint(name: string) {
+  return MARKS[name]?.bg ?? "#f0f1f5"
+}

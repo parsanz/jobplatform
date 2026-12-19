@@ -59,7 +59,7 @@ type Props = {
   onArrive?: () => void
   onUserMove?: () => void
   /** The user panned somewhere (tapped = false) or tapped a spot (tapped = true): what is there? */
-  onExplore?: (at: LngLat, tapped: boolean) => void
+  onExplore?: (at: LngLat, tapped: boolean, zoom: number) => void
   /** Show MapLibre's own credit; turn off only when the page prints the OpenStreetMap credit itself. */
   attribution?: boolean
   className?: string
@@ -221,8 +221,13 @@ export function TehranMap({
         mapRef.current = map
         map.on("move", () => place.current())
         let userMoving = false
+        // Wheel and pinch zooms don't always carry their original event, so remember the last hand on the map.
+        let touchedAt = 0
+        const touched = () => (touchedAt = performance.now())
+        for (const type of ["wheel", "pointerdown", "touchstart"] as const)
+          box.addEventListener(type, touched, { passive: true, capture: true })
         map.on("movestart", (event) => {
-          if (!(event as { originalEvent?: Event }).originalEvent) return
+          if (!(event as { originalEvent?: Event }).originalEvent && performance.now() - touchedAt > 400) return
           userMoving = true
           callbacks.current.onUserMove?.()
         })
@@ -230,9 +235,9 @@ export function TehranMap({
           if (!userMoving || !map) return
           userMoving = false
           const center = map.getCenter()
-          callbacks.current.onExplore?.([center.lng, center.lat], false)
+          callbacks.current.onExplore?.([center.lng, center.lat], false, map.getZoom())
         })
-        map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true))
+        map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true, map?.getZoom() ?? 0))
         map.on("load", () => {
           if (cancelled || !map) return
           setPainted(true)
