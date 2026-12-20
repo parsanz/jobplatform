@@ -31,7 +31,6 @@ const TILT: Record<Commute, number> = { 5: 60, 15: 56, 30: 52, 45: 48 }
 /** A point this close to home is still «home». */
 const HOME_RADIUS = 250
 
-const BUBBLE_SHADOW = "shadow-[0_8px_16px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.06)]"
 const LABEL_SHADOW = "shadow-[0_8px_24px_rgb(0_0_0/0.04),0_1px_3px_rgb(0_0_0/0.04)]"
 
 export type ScreenPadding = { top: number; bottom: number; left: number; right: number }
@@ -252,7 +251,7 @@ export function CityScene({
   listings.forEach((item, index) => {
     const active = item.id === selected
     // Nearest first, a beat apart and capped, so even a wide view settles in well under a second.
-    const delay = `${120 + Math.min(index, 8) * 45}ms`
+    const delay = `${60 + Math.min(index, 8) * 30}ms`
     const named = detail && item.kind === "job" && item.company
     // Minutes only mean something from a known home; otherwise say which neighbourhood it is in.
     const where = homeKnown ? `${faDigits(item.trip.minutes)} دقیقه` : item.area
@@ -270,27 +269,26 @@ export function CityScene({
             }
             aria-pressed={active}
             className={cn(
-              "ios-press pointer-events-auto flex items-center gap-1.5 rounded-[18px] py-1 ps-1 pe-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
+              "ios-press pointer-events-auto relative flex items-center gap-2 rounded-[20px] py-[5px] ps-[5px] pe-3 outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40",
               "transition-[background-color,color,transform] duration-300 ease-out-expo",
-              BUBBLE_SHADOW,
-              active ? "scale-[1.06] bg-brand-navy text-white" : "bg-white text-label"
+              active ? "bg-brand-navy text-white" : "bg-white text-label"
             )}
             onClick={(event) => onSelect(item.id, centerOf(event.currentTarget))}
             tabIndex={settled ? 0 : -1}
             type="button"
           >
             {item.kind === "job" ? (
-              <CompanyLogo name={item.company} size={28} />
+              <CompanyLogo name={item.company} size={30} />
             ) : (
-              <span className={cn("flex size-7 items-center justify-center rounded-full", active ? "bg-white/20" : "bg-[#eef0fb]")}>
+              <span className={cn("flex size-[30px] items-center justify-center rounded-full", active ? "bg-white/20" : "bg-[#eef0fb]")}>
                 <img alt="" className={cn("size-4", active && "brightness-0 invert")} src={`${A}/people-nearby.svg`} />
               </span>
             )}
-            <span className="flex flex-col items-start whitespace-nowrap leading-[1.5]">
-              <span className="text-[12px] font-semibold">
+            <span className="flex flex-col items-start gap-px whitespace-nowrap leading-[1.35]">
+              <span className="text-[12.5px] font-semibold tracking-[-0.01em]">
                 {named ? item.company : item.kind === "job" ? item.role : `${faNumber(item.people)} ${item.role}`}
               </span>
-              <span className={cn("text-[10px]", active ? "text-white/85" : "text-label-secondary")}>
+              <span className={cn("text-[10.5px] transition-colors duration-300", active ? "text-white/75" : "text-label-secondary")}>
                 {named ? `${item.role} • ${where}` : item.kind === "job" ? where : "آماده‌ی کار"}
               </span>
             </span>
@@ -380,12 +378,12 @@ export function PinSlot({
 }) {
   return (
     <>
-      <img
-        alt=""
-        className="city-shadow pointer-events-none left-0 top-0 size-[46px] max-w-none opacity-50"
+      {/* A soft contact shadow where the pin meets the ground. */}
+      <span
+        aria-hidden="true"
+        className="city-shadow pin-ground pointer-events-none left-0 top-0"
         data-shown={shown}
-        src={`${A}/pin-shadow.svg`}
-        style={{ transitionDelay: delay }}
+        style={{ transitionDelay: delay, "--pin-delay": delay } as React.CSSProperties}
       />
       <span
         aria-hidden="true"
@@ -394,20 +392,26 @@ export function PinSlot({
         style={{ transitionDelay: delay }}
       />
       <div className="map-stand">
+        {/* One callout: bubble and tail share a single soft shadow and point straight at the spot. */}
         <div
-          className="city-pin flex flex-col items-center"
+          className="city-pin pin-callout flex flex-col items-center"
+          data-active={active}
           data-label="true"
           data-shown={shown}
-          style={{ transitionDelay: delay, animationDelay: delay }}
+          style={{ transitionDelay: delay, "--pin-delay": delay } as React.CSSProperties}
         >
           {children}
-          <span className={cn("city-stem h-[20px] w-0.5", active ? "bg-brand-navy" : "bg-white")} />
           <span
+            aria-hidden="true"
             className={cn(
-              "size-2.5 rounded-full border-2 border-white bg-brand-navy shadow-[0_1px_3px_rgb(0_0_0/0.2)] transition-transform duration-300",
-              active && "scale-125"
+              "pin-tail -mt-[7px] size-[11px] rotate-45 rounded-[3px] transition-colors duration-300 ease-out-expo",
+              active ? "bg-brand-navy" : "bg-white"
             )}
           />
+          <span aria-hidden="true" className="relative mt-[3px] -mb-[5px] size-2.5">
+            {active ? <span className="pin-pulse absolute inset-0 rounded-full bg-brand-navy" /> : null}
+            <span className="pin-point absolute inset-0 rounded-full border-2 border-white bg-brand-navy" />
+          </span>
         </div>
       </div>
     </>

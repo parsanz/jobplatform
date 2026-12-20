@@ -97,7 +97,8 @@ export function isLite() {
 
 type TileIndex = { tiles: string[]; minzoom?: number; maxzoom?: number }
 const loadLibrary = () => import("maplibre-gl")
-let warm: { lib: ReturnType<typeof loadLibrary>; index: Promise<TileIndex | null> } | null = null
+const loadTower = () => import("./milad-layer")
+let warm: { lib: ReturnType<typeof loadLibrary>; tower: ReturnType<typeof loadTower>; index: Promise<TileIndex | null> } | null = null
 
 /**
  * Starts the map library download and the tile index request side by side, the moment this file loads
@@ -107,6 +108,8 @@ function warmUp() {
   if (!warm) {
     warm = {
       lib: loadLibrary(),
+      // The detailed Milad Tower downloads alongside, so it is ready by the first frame instead of swapping in later.
+      tower: loadTower(),
       index: fetch(`${TILES}/planet`)
         .then((response) => (response.ok ? response.json() : null))
         .then((json: TileIndex | null) =>
@@ -336,39 +339,26 @@ export function TehranMap({
           callbacks.current.onExplore?.([center.lng, center.lat], false, map.getZoom())
         })
         map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true, map?.getZoom() ?? 0))
+        // Resolves once the detailed tower stands (or gave up); the map is shown only then, so the tower never
+        // visibly swaps from the simple stand-in to the detailed one.
+        let towerSettled = () => {}
+        const towerReady = new Promise<void>((resolve) => (towerSettled = resolve))
         const addMilad = async () => {
           try {
-            const { createMiladLayer } = await import("./milad-layer")
+            const { createMiladLayer } = await warmUp().tower
             if (cancelled || !map?.style || map.getLayer("milad-3d-model")) return
-            map.addLayer(createMiladLayer(), "heat")
+            map.addLayer(createMiladLayer(towerSettled), "heat")
           } catch {
             // MapLibre registers the layer before calling onAdd, which can fail on a limited GL context.
             if (!cancelled && map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
+            towerSettled()
           }
-        }
-        // The detailed tower (three.js) is a big download to parse: wait until the opening dive has landed and the
-        // browser is idle, so it never steals frames from the first motion. The built-in rings stand in meanwhile.
-        const addMiladWhenQuiet = () => {
-          let done = false
-          const go = () => {
-            if (done || cancelled || !map) return
-            if (map.isMoving()) {
-              map.once("moveend", go)
-              return
-            }
-            done = true
-            const idle = (window as { requestIdleCallback?: (run: () => void, options: { timeout: number }) => number }).requestIdleCallback
-            if (idle) idle.call(window, () => void addMilad(), { timeout: 1500 })
-            else window.setTimeout(() => void addMilad(), 300)
-          }
-          map?.once("moveend", go)
-          window.setTimeout(go, 4500)
         }
         // A restored WebGL context reloads the saved style without custom layers, including any hidden fallback.
         map.on("style.load", () => {
           if (cancelled || !map) return
           if (map.getLayoutProperty("milad-3d", "visibility") === "none") map.setLayoutProperty("milad-3d", "visibility", "visible")
-          map.once("idle", addMiladWhenQuiet)
+          if (map.getLayer("heat")) map.once("idle", () => void addMilad())
         })
         // On a slow line "idle" can take long: show the map once its first tiles are in, never while it's blank.
         let tiles = 0
@@ -440,13 +430,16 @@ export function TehranMap({
           })
           // Show the map only once its first tiles are drawn (or after 1.5s on a slow line), then start the
           // opening camera move a beat later, so the dive happens in view instead of behind a blank screen.
+          void addMilad()
           let revealed = false
-          const reveal = () => {
+          const show = () => {
             if (revealed || cancelled) return
             revealed = true
             setPainted(true)
             window.setTimeout(() => !cancelled && setReady(true), 220)
           }
+          // Wait for the detailed tower, but never more than 2.5s: on a slow line the stand-in shows meanwhile.
+          const reveal = () => void Promise.race([towerReady, new Promise((resolve) => window.setTimeout(resolve, 2500))]).then(show)
           // Settled without a single tile: the map server can't be reached. Keep the placeholder and offer a retry
           // rather than showing an empty map with pins floating on nothing.
           map.once("idle", () => (tiles > 0 ? reveal() : setOffline(true)))

@@ -123,7 +123,8 @@ function towerMeshes() {
   return [batch(white, WHITE), batch(shade, SHADE), batch(glass, GLASS)]
 }
 
-export function createMiladLayer(): maplibregl.CustomLayerInterface {
+/** `onSettled` runs once: after the first frame has drawn (the simple stand-in is hidden) or if the model failed. */
+export function createMiladLayer(onSettled?: () => void): maplibregl.CustomLayerInterface {
   const origin = maplibregl.MercatorCoordinate.fromLngLat([51.37525, 35.74475], 0)
   const scale = origin.meterInMercatorCoordinateUnits()
   // East, up, south in local space become Mercator X, Z, Y. Multiply in double precision before uploading to GL.
@@ -162,12 +163,16 @@ export function createMiladLayer(): maplibregl.CustomLayerInterface {
         if (firstFrame) {
           firstFrame = false
           // Leave the extrusion in place through shader compilation. Mutate the style outside the draw pass.
-          queueMicrotask(() => owner?.setLayoutProperty("milad-3d", "visibility", "none"))
+          queueMicrotask(() => {
+            owner?.setLayoutProperty("milad-3d", "visibility", "none")
+            onSettled?.()
+          })
         }
       } catch {
         queueMicrotask(() => {
           owner?.setLayoutProperty("milad-3d", "visibility", "visible")
           owner?.removeLayer(this.id)
+          onSettled?.()
         })
       }
     },

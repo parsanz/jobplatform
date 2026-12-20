@@ -1036,3 +1036,160 @@
     opacity: 0;
   }
 }
+
+/* Map pins: one callout (bubble + tail) under a single soft shadow, a contact shadow on the ground, and a calm
+   pulse under the chosen one. Shadows are filters on a still element, so moving the map stays transform-only. */
+.pin-callout {
+  filter: drop-shadow(0 6px 10px rgb(20 30 80 / 0.13)) drop-shadow(0 1px 1.5px rgb(15 23 42 / 0.1));
+}
+.pin-callout[data-active="true"][data-shown="true"] {
+  transform: translate3d(0, -2px, 0) scale(1.07);
+}
+.pin-tail {
+  box-shadow: none;
+}
+.pin-point {
+  transition: transform 300ms var(--ease-out-expo);
+}
+.pin-callout[data-active="true"] .pin-point {
+  transform: scale(1.2);
+}
+.pin-pulse {
+  animation: pin-pulse 2.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+@keyframes pin-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+/* Arrival, in four quick beats staggered by --pin-delay: the point lands on the spot, the tail grows out of it,
+   the bubble springs up from the tail (one small settle, no wobble) and its content eases in last. Keyframes
+   replay only when a pin is newly shown; crowding and selection stay on transitions so they can be interrupted. */
+.pin-callout[data-shown="true"] {
+  transition:
+    transform 320ms var(--ease-out-expo),
+    opacity 200ms var(--ease-out-expo);
+  --pin-spring: linear(
+    0,
+    0.06 3%,
+    0.23 7%,
+    0.46 12%,
+    0.7 18%,
+    0.88 25%,
+    0.98 31%,
+    1.015 37%,
+    1.02 43%,
+    1.015 50%,
+    1.005 60%,
+    1.002 72%,
+    1
+  );
+  animation: pin-fade 160ms ease-out var(--pin-delay, 0ms) backwards;
+}
+.pin-callout[data-shown="true"] .pin-point {
+  animation: pin-land 300ms cubic-bezier(0.23, 1, 0.32, 1) var(--pin-delay, 0ms) backwards;
+}
+.pin-callout[data-shown="true"] .pin-tail {
+  transform-origin: 50% 100%;
+  animation: pin-tail-in 260ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--pin-delay, 0ms) + 30ms) backwards;
+}
+.pin-callout[data-shown="true"] > button {
+  transform-origin: 50% 100%;
+  animation: pin-bubble-in 460ms var(--pin-spring) calc(var(--pin-delay, 0ms) + 40ms) backwards;
+}
+.pin-callout[data-shown="true"] > button > * {
+  animation: pin-content-in 280ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--pin-delay, 0ms) + 110ms) backwards;
+}
+.pin-callout[data-shown="true"] > button > :last-child {
+  animation-delay: calc(var(--pin-delay, 0ms) + 140ms);
+}
+.city-shadow.pin-ground[data-shown="true"] {
+  animation: pin-ground-in 420ms cubic-bezier(0.23, 1, 0.32, 1) var(--pin-delay, 0ms) backwards;
+}
+@keyframes pin-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pin-land {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes pin-tail-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.5);
+  }
+}
+@keyframes pin-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.72);
+  }
+  25% {
+    opacity: 1;
+  }
+}
+@keyframes pin-content-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0) scale(0.96);
+  }
+}
+@keyframes pin-ground-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+}
+.pin-ground {
+  width: 30px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(20 30 80 / 0.22), rgb(20 30 80 / 0));
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-pulse {
+    animation: none;
+    opacity: 0;
+  }
+  /* Pins still arrive, but as a plain fade: no rise, no spring. */
+  .pin-callout[data-shown="true"] .pin-point,
+  .pin-callout[data-shown="true"] .pin-tail,
+  .pin-callout[data-shown="true"] > button,
+  .pin-callout[data-shown="true"] > button > *,
+  .city-shadow.pin-ground[data-shown="true"] {
+    animation: none;
+  }
+  .pin-callout[data-shown="true"] {
+    animation-duration: 260ms;
+  }
+}
+/* A modest phone: one short rise for the whole pin instead of four beats. */
+[data-lite="true"] .pin-callout[data-shown="true"] .pin-point,
+[data-lite="true"] .pin-callout[data-shown="true"] .pin-tail,
+[data-lite="true"] .pin-callout[data-shown="true"] > button > * {
+  animation: none;
+}
+[data-lite="true"] .pin-callout[data-shown="true"] > button {
+  animation-duration: 380ms;
+}
+[data-lite="true"] .pin-callout {
+  filter: none;
+}
+[data-lite="true"] .pin-callout > button {
+  box-shadow: 0 2px 8px rgb(20 30 80 / 0.14);
+}
+[data-lite="true"] .pin-pulse {
+  display: none;
+}

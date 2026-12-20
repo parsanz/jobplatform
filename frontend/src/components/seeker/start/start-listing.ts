@@ -2,7 +2,7 @@
    things. Near home they are the hand-placed pins; anywhere else, the jobs (or people) of that spot. */
 
 import { COUNTS, JOB_PINS, TALENT_PINS, pinToMap, type Commute, type LngLat, type Role } from "./start-data"
-import { WORLD_COMPANIES, distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
+import { PLACES, WORLD_COMPANIES, distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
 
 export type Listing = {
   id: string
@@ -81,6 +81,31 @@ export function matchesQuery(role: string, company: string, query: string) {
   if (!q) return partTime !== null || !squash(query)
   const r = stem(role)
   return r.includes(q) || q.includes(r) || squash(company).includes(rest)
+}
+
+const LINKS = ["در", "تو", "توی", "نزدیک", "اطراف", "حوالی", "محله", "محله‌ی"]
+const BY_LENGTH = [...PLACES].sort((a, b) => b.name.length - a.name.length)
+
+/**
+ * «چه کاری؟ کجا؟» in one field: splits a neighbourhood or landmark out of the search («حسابدار ونک»,
+ * «باریستا نزدیک تجریش», or just «ونک»). Spacing and the half-space are forgiven («سعادت آباد» = «سعادت‌آباد»).
+ */
+export function splitPlace(query: string): { text: string; place: { name: string; at: LngLat } | null } {
+  const plain = query.replace(/ي/g, "ی").replace(/ك/g, "ک")
+  for (const place of BY_LENGTH) {
+    const chars = [...place.name.replace(/[\u200c\s]/g, "")]
+    if (chars.length < 3) continue
+    // Persian letters need no escaping; any spaces or half-spaces may sit between them.
+    const pattern = new RegExp(chars.join("[\\s\u200c]*"))
+    const match = plain.match(pattern)
+    if (!match || match.index === undefined) continue
+    const words = (plain.slice(0, match.index) + " " + plain.slice(match.index + match[0].length)).split(/[\s،,]+/).filter(Boolean)
+    // Drop the little words that only pointed at the place («در»، «نزدیک»…).
+    while (words.length && LINKS.includes(words[words.length - 1])) words.pop()
+    while (words.length && LINKS.includes(words[0])) words.shift()
+    return { text: words.join(" "), place: { name: place.name, at: place.at } }
+  }
+  return { text: query.trim(), place: null }
 }
 
 /** The search is only a kind of job («پاره‌وقت»), not a role: say «۱۶ فرصت پاره‌وقت», not «… شرکت پاره‌وقت می‌خوان». */

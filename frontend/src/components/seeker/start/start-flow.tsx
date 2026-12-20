@@ -34,10 +34,10 @@ import { faDigits, faNumber } from "@/lib/format/fa"
 import { cn } from "@/lib/utils"
 import { showToast } from "@/stores/toast-store"
 
-import { StartDeck, type DeckOrigin } from "./start-deck"
+import { postedLabel, StartDeck, type DeckOrigin } from "./start-deck"
 import { AREAS, MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
 import { EmployerTabBar } from "./start-employer-tabs"
-import { companyFor, headlineCount, isKindOnly, listingsFor, type Listing } from "./start-listing"
+import { companyFor, headlineCount, isKindOnly, listingsFor, splitPlace, type Listing } from "./start-listing"
 import { CITY_CENTER, LocateCard, locate, pickedHome, useHome, type Home } from "./start-locate"
 import { CompanyLogo } from "./start-logos"
 import { PROVINCES } from "./start-places"
@@ -99,8 +99,14 @@ export function StartFlow() {
   const [commute, setCommute] = useState<Commute>(15)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
-  const searching = deferredQuery.trim().length > 0
+  // One field asks «what? where?»: a place in it moves the search there, the rest is the job.
+  const { text: searchText, place: searchPlace } = useMemo(() => splitPlace(deferredQuery), [deferredQuery])
+  const searching = searchText.length > 0 || searchPlace !== null
+  /** The search field has focus: the title steps aside so the field rises to the top while typing. */
+  const [typing, setTyping] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  /** The pin that was tapped: its opening opens in a card right on the map. */
+  const [pinned, setPinned] = useState<Listing | null>(null)
   const [lifted, setOpen] = useState(false)
   const [openCount, setOpenCount] = useState(0)
   const [intro, setIntro] = useState(true)
@@ -135,7 +141,7 @@ export function StartFlow() {
   const area = saved?.name ?? city
   const gateOpen = ready && view === "map" && (askAgain || (!homeKnown && !skipped))
   // A company's name in the search: its places on the map and a card to its page, instead of the list.
-  const company = seeker && searching ? companyFor(deferredQuery) : null
+  const company = seeker && searchText ? companyFor(searchText) : null
   // Zoomed out = a wider look, so more of the city counts even if the centre barely moved.
   const baseZoom = MAP_ZOOM[commute] - 0.25 + (wide ? 0.6 : 0)
   // Positive = further out than we framed it, negative = closer in.
@@ -152,22 +158,23 @@ export function StartFlow() {
         role,
         home,
         // Without a home, the openings spread over the whole city (or wherever the user has looked).
-        focus: homeKnown ? (away ? focus : null) : (focus ?? home),
+        focus: searchPlace ? searchPlace.at : homeKnown ? (away ? focus : null) : (focus ?? home),
         commute,
-        query: deferredQuery,
+        query: searchText,
         reach: homeKnown || zoom !== null ? reach : 2200,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, home, homeKnown, away, focus?.[0], focus?.[1], commute, deferredQuery, reach, zoom === null]
+    [role, home, homeKnown, away, focus?.[0], focus?.[1], commute, searchText, searchPlace?.name, reach, zoom === null]
   )
   const noResults = searching && listings.length === 0
   /** The glass card of openings is up. */
   const open = lifted && !noResults && !company
   /** Something sits on the bottom of the screen (card, company, the location question). */
-  const covered = open || company !== null || gateOpen
-  const padding = PAD[wide ? "wide" : "phone"][open || company ? "open" : "closed"]
+  const pin = company || open ? null : pinned
+  const covered = open || company !== null || gateOpen || pin !== null
+  const padding = PAD[wide ? "wide" : "phone"][open || company || pin ? "open" : "closed"]
   const fitTo = useMemo(() => (searching && listings.length > 0 ? listings.map((item) => item.at) : null), [searching, listings])
-  const activeId = listings.some((item) => item.id === selected) ? selected : open ? (listings[0]?.id ?? null) : null
+  const activeId = pin ? pin.id : listings.some((item) => item.id === selected) ? selected : open ? (listings[0]?.id ?? null) : null
   const companies = new Set(listings.map((item) => item.company).filter(Boolean)).size
   const total =
     searching && !noResults
@@ -249,6 +256,11 @@ export function StartFlow() {
           close()
           return
         }
+        if (pinned) {
+          setPinned(null)
+          setSelected(null)
+          return
+        }
         // A tap on a neighbourhood glides in on it, close enough to see who is hiring there.
         const nextTarget = Math.min(baseZoom + 1.2, Math.max(nextZoom + 0.8, baseZoom + 0.7))
         setMoved(true)
@@ -262,15 +274,17 @@ export function StartFlow() {
       setZoom(nextZoom)
       setFocus(at)
     },
-    [baseZoom, close, leaving, open, view]
+    [baseZoom, close, leaving, open, pinned, view]
   )
   /* ---------- A place's cards, one at a time ---------- */
   const deckTitle = company ? company : searching ? deferredQuery.trim() : seeker ? `فرصت‌های ${placeLabel}` : `نیروهای ${placeLabel}`
   const deckSubtitle = searching
     ? seeker
-      ? isKindOnly(deferredQuery)
-        ? `${faNumber(listings.length)} فرصت ${deferredQuery.trim()} در ${city} • نزدیک‌ترها اول`
-        : `${faNumber(companies)} شرکت در ${city} ${deferredQuery.trim()} می‌خوان • نزدیک‌ترها اول`
+      ? !searchText
+        ? `${faNumber(listings.length)} فرصت در ${searchPlace?.name ?? city} • نزدیک‌ترها اول`
+        : isKindOnly(searchText)
+          ? `${faNumber(listings.length)} فرصت ${searchText} در ${searchPlace?.name ?? city} • نزدیک‌ترها اول`
+          : `${faNumber(companies)} شرکت در ${searchPlace?.name ?? city} ${searchText} می‌خوان • نزدیک‌ترها اول`
       : `${faNumber(listings.length)} گروه در ${city} • نزدیک‌ترها اول`
     : here
       ? `نزدیک‌ترین ${faNumber(listings.length)} ${seeker ? "فرصت" : "گروه"} • ${faDigits(here.trip.minutes)} دقیقه ${TRIP_LABEL[here.trip.mode]} از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`
@@ -292,7 +306,20 @@ export function StartFlow() {
       window.history.replaceState(null, "", rest ? `${pathname}?${rest}` : pathname)
     }
   }, [deck, params, pathname])
-  const selectFromMap = (id: string, from: DeckOrigin) => openDeck(id, from)
+  /** A pin opens its opening in a card on the map; the camera glides so the pin stands just above it. */
+  const selectFromMap = (id: string) => {
+    const item = listings.find((entry) => entry.id === id)
+    if (!item) return
+    if (open) setOpen(false)
+    setPinned(item)
+    setSelected(id)
+    const nextZoom = zoom ?? (homeKnown ? baseZoom : 14.5)
+    setTarget((last) => ({ at: item.at, zoom: nextZoom, key: (last?.key ?? 0) + 1 }))
+  }
+  const unpin = useCallback(() => {
+    setPinned(null)
+    setSelected(null)
+  }, [])
   const recenter = () => {
     setMoved(false)
     setFocus(null)
@@ -303,6 +330,7 @@ export function StartFlow() {
 
   const search = (next: string) => {
     setQuery(next)
+    setPinned(null)
     setFocus(null)
     setTarget(null)
     setSelected(null)
@@ -381,6 +409,7 @@ export function StartFlow() {
 
   const pickRole = (next: Role) => {
     if (next === role) return
+    setPinned(null)
     setRole(next)
     setQuery("")
     close()
@@ -428,7 +457,7 @@ export function StartFlow() {
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 z-10 [mask-image:linear-gradient(to_bottom,black_55%,transparent)] transition-[height,opacity] duration-700 ease-ios",
-          open || company ? "h-[210px]" : "h-[300px]",
+          open || company || typing ? "h-[210px]" : "h-[300px]",
           "lg:h-[400px] lg:[mask-image:linear-gradient(to_bottom,black_45%,transparent)]",
           gone && "opacity-0"
         )}
@@ -468,7 +497,7 @@ export function StartFlow() {
         <div
           className={cn(
             "grid transition-[grid-template-rows,opacity] duration-500 ease-ios lg:grid-rows-[1fr] lg:opacity-100",
-            open || company ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
+            open || company || typing ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
           )}
         >
           <div className="min-h-0 overflow-hidden px-1 lg:px-0">
@@ -515,8 +544,10 @@ export function StartFlow() {
             aria-label={seeker ? "جست‌وجوی کار" : "جست‌وجوی نیرو"}
             className="h-full min-w-0 flex-1 bg-transparent ps-2.5 text-[15px] text-label outline-none placeholder:text-label-tertiary [&::-webkit-search-cancel-button]:hidden"
             enterKeyHint="search"
+            onBlur={() => setTyping(false)}
             onChange={(event) => search(event.target.value)}
-            placeholder={seeker ? "چه کاری؟" : "چه نیرویی؟"}
+            onFocus={() => setTyping(true)}
+            placeholder={seeker ? "چه کاری؟ کجا؟" : "چه نیرویی؟ کجا؟"}
             type="search"
             value={query}
           />
@@ -664,9 +695,11 @@ export function StartFlow() {
               <p className="mt-0.5 text-[13px] leading-[1.5] text-label-secondary tabular-nums">
                 {searching
                   ? seeker
-                    ? isKindOnly(deferredQuery)
-                      ? `${faNumber(listings.length)} فرصت ${deferredQuery.trim()} • نزدیک‌ترها اول`
-                      : `${faNumber(companies)} شرکت ${deferredQuery.trim()} می‌خوان • نزدیک‌ترها اول`
+                    ? !searchText
+                      ? `${faNumber(listings.length)} فرصت در ${searchPlace?.name ?? city} • نزدیک‌ترها اول`
+                      : isKindOnly(searchText)
+                        ? `${faNumber(listings.length)} فرصت ${searchText}${searchPlace ? ` در ${searchPlace.name}` : ""} • نزدیک‌ترها اول`
+                        : `${faNumber(companies)} شرکت${searchPlace ? ` در ${searchPlace.name}` : ""} ${searchText} می‌خوان • نزدیک‌ترها اول`
                     : `${faNumber(listings.length)} گروه در ${city} • نزدیک‌ترها اول`
                   : `${faNumber(total)} ${seeker ? "فرصت" : "نفر"} تا ${faDigits(commute)} دقیقه از ${seeker ? "خونه‌ت" : "کسب‌وکارت"}`}
               </p>
@@ -789,6 +822,18 @@ export function StartFlow() {
           setAskAgain(false)
         }}
         open={gateOpen && !gone}
+        seeker={seeker}
+      />
+
+      <PinCard
+        homeKnown={homeKnown}
+        item={view === "map" && !leaving ? pin : null}
+        more={Math.max(0, listings.length - 1)}
+        onClose={unpin}
+        onList={(id, from) => {
+          setPinned(null)
+          openDeck(id, from)
+        }}
         seeker={seeker}
       />
 
@@ -1156,6 +1201,188 @@ function CompanyCard({
         >
           دیدن {faNumber(list.length)} فرصت این شرکت
         </button>
+      ) : null}
+    </section>
+  )
+}
+
+/**
+ * The opening behind a tapped pin, right on the map (like a place card in Apple Maps): who is hiring and for
+ * what, the three facts that decide it (pay, distance, hours) and one action. The map stays live behind it; a
+ * tap on the map, the close button, Esc or a drag down puts it away, and another pin swaps its content in place.
+ */
+function PinCard({
+  item,
+  seeker,
+  homeKnown,
+  more,
+  onClose,
+  onList,
+}: {
+  item: Listing | null
+  seeker: boolean
+  homeKnown: boolean
+  more: number
+  onClose: () => void
+  onList: (id: string, from: DeckOrigin) => void
+}) {
+  // Keep the last opening on the card while it slides away.
+  const [last, setLast] = useState<Listing | null>(item)
+  if (item && item !== last) setLast(item)
+  const shown = item !== null
+  const cardRef = useRef<HTMLElement>(null)
+  const drag = useRef<{ y: number; dy: number; at: number } | null>(null)
+  const [saved, setSaved] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!shown) return
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose()
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose, shown])
+
+  // Drag down to put it away: follows the finger, lets go past 90px or on a quick flick.
+  const onDown = (event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest("a,button")) return
+    drag.current = { y: event.clientY, dy: 0, at: performance.now() }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const onMove = (event: React.PointerEvent) => {
+    const state = drag.current
+    const card = cardRef.current
+    if (!state || !card) return
+    state.dy = Math.max(0, event.clientY - state.y)
+    card.style.transition = "none"
+    card.style.transform = `translateY(${state.dy}px)`
+  }
+  const onUp = () => {
+    const state = drag.current
+    const card = cardRef.current
+    drag.current = null
+    if (!state || !card) return
+    card.style.transition = ""
+    card.style.transform = ""
+    const speed = state.dy / Math.max(1, performance.now() - state.at)
+    if (state.dy > 90 || speed > 0.6) onClose()
+  }
+
+  const job = last?.kind === "job"
+  const pick = last ?? null
+  const isSaved = pick ? Boolean(saved[pick.id]) : false
+  const facts: { label: string; value: string }[] = pick
+    ? job
+      ? [
+          { label: "حقوق ماهانه", value: pick.salary },
+          homeKnown
+            ? { label: "از خونه‌ت", value: `${faDigits(pick.trip.minutes)} دقیقه ${TRIP_LABEL[pick.trip.mode]}` }
+            : { label: "محله", value: pick.area },
+          { label: "همکاری", value: pick.partTime ? "پاره‌وقت" : "تمام‌وقت" },
+        ]
+      : [
+          { label: "آماده‌ی کار", value: `${faNumber(pick.people)} نفر` },
+          homeKnown ? { label: "تا کسب‌وکارت", value: `${faDigits(pick.trip.minutes)} دقیقه` } : { label: "محله", value: pick.area },
+          { label: "همکاری", value: pick.partTime ? "پاره‌وقت" : "تمام‌وقت" },
+        ]
+    : []
+
+  return (
+    <section
+      aria-label={pick ? (job ? `${pick.role}، ${pick.company}` : pick.role) : undefined}
+      className={cn(
+        "absolute inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-30 mx-auto max-w-[464px] touch-none rounded-[34px] bg-white px-4 pt-2 pb-3",
+        "shadow-[0_0_1px_rgb(0_0_0/0.12),0_24px_60px_rgb(20_30_80/0.18)] transition-[opacity,transform] duration-500 ease-ios",
+        "lg:start-6 lg:end-auto lg:bottom-6 lg:mx-0 lg:w-[430px]",
+        shown ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-[calc(100%+40px)] opacity-0"
+      )}
+      inert={!shown}
+      onPointerCancel={onUp}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      ref={cardRef}
+    >
+      <div aria-hidden="true" className="mx-auto mb-2 h-[5px] w-9 rounded-full bg-black/[0.12]" />
+      {pick ? (
+        <div className="animate-in fade-in duration-200" key={pick.id}>
+          <div className="flex items-start gap-3">
+            <ListingMark item={pick} size={56} />
+            <div className="min-w-0 flex-1 pt-0.5">
+              <h2 className="truncate text-[19px] leading-[1.4] font-semibold text-label">
+                {job ? pick.role : `${faNumber(pick.people)} ${pick.role}`}
+              </h2>
+              <p className="mt-0.5 truncate text-[13px] leading-[1.5] text-label-secondary">
+                {job ? `${pick.company} • ${pick.area}` : `آماده‌ی کار • ${pick.area}`}
+              </p>
+            </div>
+            <div className="-me-1 flex shrink-0 items-center gap-1.5">
+              {job ? (
+                <button
+                  aria-label={isSaved ? "حذف از نشان‌شده‌ها" : "نشان کردن"}
+                  aria-pressed={isSaved}
+                  className="ios-press flex size-9 items-center justify-center rounded-full bg-[#f2f2f7] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40"
+                  onClick={() => setSaved((all) => ({ ...all, [pick.id]: !all[pick.id] }))}
+                  type="button"
+                >
+                  <Bookmark
+                    aria-hidden="true"
+                    className={cn("size-[17px] transition-colors duration-200", isSaved ? "fill-ios-blue text-ios-blue" : "text-label")}
+                    strokeWidth={1.9}
+                  />
+                </button>
+              ) : null}
+              <button
+                aria-label="بستن"
+                className="ios-press flex size-9 items-center justify-center rounded-full bg-[#f2f2f7] outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40"
+                onClick={onClose}
+                type="button"
+              >
+                <X aria-hidden="true" className="size-[17px] text-label" strokeWidth={2.2} />
+              </button>
+            </div>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-3 rounded-[20px] [&>*+*]:border-s [&>*+*]:border-hairline bg-[#f6f6f9] py-3">
+            {facts.map((fact) => (
+              <div className="flex min-w-0 flex-col items-center gap-1 px-2" key={fact.label}>
+                <dt className="text-[11px] leading-none text-label-secondary">{fact.label}</dt>
+                <dd className="max-w-full truncate text-[14px] leading-[1.3] font-medium text-label tabular-nums">{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {job ? <p className="mt-2.5 text-center text-[12px] text-label-tertiary">آگهی {postedLabel(pick.id)} ثبت شده</p> : null}
+
+          {job ? (
+            <Link className={cn(CTA, "mt-3 gap-1")} href="/preview/job">
+              دیدن آگهی و درخواست
+              <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
+            </Link>
+          ) : (
+            <button
+              className={cn(CTA, "mt-4 gap-1")}
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect()
+                onList(pick.id, { x: box.left + box.width / 2, y: box.top + box.height / 2 })
+              }}
+              type="button"
+            >
+              دیدن رزومه‌ها
+              <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
+            </button>
+          )}
+          {more > 0 ? (
+            <button
+              className="mt-1 h-11 w-full text-[15px] text-ios-blue outline-none active:opacity-60"
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect()
+                onList(pick.id, { x: box.left + box.width / 2, y: box.top + box.height / 2 })
+              }}
+              type="button"
+            >
+              {seeker ? `${faNumber(more)} فرصت دیگه این اطراف` : `${faNumber(more)} گروه دیگه این اطراف`}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </section>
   )

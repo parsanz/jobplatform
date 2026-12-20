@@ -20,6 +20,11 @@ export type DeckOrigin = { x: number; y: number }
 
 const POSTED = ["همین الان", "۱ ساعت پیش", "۳ ساعت پیش", "امروز", "دیروز", "۲ روز پیش"]
 
+/** When an opening was posted (stable per opening). */
+export function postedLabel(id: string) {
+  return POSTED[seed(id) % POSTED.length]
+}
+
 function seed(id: string) {
   let h = 0
   for (const char of id) h = (h * 31 + char.charCodeAt(0)) % 9973
@@ -224,7 +229,7 @@ function DeckCard({ item, seeker }: { item: Listing; seeker: boolean }) {
         {job ? <span className="flex h-7 min-w-0 items-center truncate rounded-full bg-[#f2f2f7] px-2.5">{item.salary}</span> : null}
         {item.partTime ? <span className="flex h-7 shrink-0 items-center rounded-full bg-[#f2f2f7] px-2.5">پاره‌وقت</span> : null}
         <span className="ms-auto flex shrink-0 items-center gap-0.5 text-[12px] text-label-tertiary">
-          {seeker ? POSTED[seed(item.id) % POSTED.length] : "رزومه‌ها"}
+          {seeker ? postedLabel(item.id) : "رزومه‌ها"}
           <ChevronLeft aria-hidden="true" className="size-4" strokeWidth={2} />
         </span>
       </span>
