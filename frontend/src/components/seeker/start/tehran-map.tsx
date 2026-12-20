@@ -1,7 +1,9 @@
 "use client"
+/* eslint-disable @next/next/no-img-element -- the map placeholder is a fixed local still, shown before any script runs */
 
 import "maplibre-gl/dist/maplibre-gl.css"
 
+import { LoaderCircle, WifiOff } from "lucide-react"
 import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { preconnect } from "react-dom"
@@ -93,6 +95,75 @@ export function isLite() {
   )
 }
 
+type TileIndex = { tiles: string[]; minzoom?: number; maxzoom?: number }
+const loadLibrary = () => import("maplibre-gl")
+let warm: { lib: ReturnType<typeof loadLibrary>; index: Promise<TileIndex | null> } | null = null
+
+/**
+ * Starts the map library download and the tile index request side by side, the moment this file loads
+ * (before React has even mounted), instead of one after the other once the page is on screen.
+ */
+function warmUp() {
+  if (!warm) {
+    warm = {
+      lib: loadLibrary(),
+      index: fetch(`${TILES}/planet`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((json: TileIndex | null) =>
+          json?.tiles?.length ? { tiles: json.tiles, minzoom: json.minzoom, maxzoom: json.maxzoom } : null
+        )
+        .catch(() => null),
+    }
+  }
+  return warm
+}
+if (typeof window !== "undefined") warmUp()
+
+const fetched = new Set<string>()
+/**
+ * Downloads the tiles a camera will show while the library is still loading, so the first frame and the landing
+ * of the opening dive draw from the browser cache instead of waiting on the network. A tilted camera sees far
+ * ahead (up the screen) and only a little behind, and the sheet padding moves the centre, so the tiles are picked
+ * from the visible trapezoid, not a square around the centre.
+ */
+function prefetchView(template: string, view: Camera, maxzoom: number, priority: "high" | "low", zoomDelta = 0) {
+  const zoom = view.zoom + zoomDelta
+  const z = Math.max(0, Math.min(maxzoom, Math.floor(zoom)))
+  const n = 2 ** z
+  const lat = (view.center[1] * Math.PI) / 180
+  const fx = ((view.center[0] + 180) / 360) * n
+  const fy = ((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * n
+  const tile = 512 * 2 ** (zoom - z)
+  const pad = view.padding ?? { top: 0, bottom: 0, left: 0, right: 0 }
+  const height = window.innerHeight
+  const centreY = pad.top + (height - pad.top - pad.bottom) / 2
+  const tilt = Math.sin((view.pitch * Math.PI) / 180)
+  const ahead = (centreY / tile) * (1 + 3.8 * tilt)
+  const behind = ((height - centreY) / tile) * (1 - 0.4 * tilt)
+  const halfWidth = window.innerWidth / 2 / tile
+  const turn = (view.bearing * Math.PI) / 180
+  const forward = [Math.sin(turn), -Math.cos(turn)]
+  const right = [Math.cos(turn), Math.sin(turn)]
+  const keys = new Set<string>()
+  for (let a = -behind; a <= ahead + 0.01; a += 0.25) {
+    const width = halfWidth * (1 + Math.max(0, a) * 1.4 * tilt) + 0.25
+    for (let w = -width; w <= width + 0.01; w += 0.25) {
+      const x = Math.floor(fx + forward[0] * a + right[0] * w)
+      const y = Math.floor(fy + forward[1] * a + right[1] * w)
+      if (x >= 0 && y >= 0 && x < n && y < n) keys.add(`${x}/${y}`)
+    }
+  }
+  const jobs: Promise<unknown>[] = []
+  for (const key of keys) {
+    const [x, y] = key.split("/")
+    const url = template.replace("{z}", String(z)).replace("{x}", x).replace("{y}", y)
+    if (fetched.has(url)) continue
+    fetched.add(url)
+    jobs.push(fetch(url, { priority } as RequestInit).catch(() => undefined))
+  }
+  return Promise.all(jobs)
+}
+
 /**
  * The real map of Tehran (OpenStreetMap vector data, a few small tiles) drawn in Jobino's own light style:
  * soft streets and 3D buildings (flat on lighter devices). The camera dives, flies, glides and tilts;
@@ -127,6 +198,15 @@ export function TehranMap({
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [painted, setPainted] = useState(false)
+  // How long the first frame is taking: a slow line gets an honest word, a dead one a way to try again.
+  // (The "slow line" wording switches by CSS alone, so it works even before the scripts arrive.)
+  const [stuck, setStuck] = useState(false)
+  const [offline, setOffline] = useState(false)
+  useEffect(() => {
+    if (painted) return
+    const timer = window.setTimeout(() => setStuck(true), 20000)
+    return () => window.clearTimeout(timer)
+  }, [painted])
 
   /* ---------- Place the React anchors on the map ---------- */
   const place = useRef((measure = false, collide = true) => void [measure, collide])
@@ -190,14 +270,26 @@ export function TehranMap({
     let cancelled = false
     let map: MapLibreMap | null = null
 
-    import("maplibre-gl")
-      .then(({ default: maplibregl }) => {
+    const { lib, index } = warmUp()
+    // The opening view loads with the map itself; fetch where the dive passes and lands meanwhile, so the camera
+    // never comes down onto blank ground.
+    void index.then((found) => {
+      const template = found?.tiles[0]
+      if (!template || cancelled || camera.zoom - initial.zoom < 0.5) return
+      const top = found.maxzoom ?? 14
+      void prefetchView(template, camera, top, "low", -1).then(() => {
+        if (!cancelled) void prefetchView(template, camera, top, "low")
+      })
+    })
+
+    Promise.all([lib, index])
+      .then(([{ default: maplibregl }, found]) => {
         if (cancelled) return
         const lite = isLite()
         try {
           map = new maplibregl.Map({
             container: box,
-            style: jobinoStyle(lite),
+            style: jobinoStyle(lite, found),
             pixelRatio: Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2),
             center: initial.center,
             zoom: initial.zoom,
@@ -254,12 +346,39 @@ export function TehranMap({
             if (!cancelled && map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
           }
         }
+        // The detailed tower (three.js) is a big download to parse: wait until the opening dive has landed and the
+        // browser is idle, so it never steals frames from the first motion. The built-in rings stand in meanwhile.
+        const addMiladWhenQuiet = () => {
+          let done = false
+          const go = () => {
+            if (done || cancelled || !map) return
+            if (map.isMoving()) {
+              map.once("moveend", go)
+              return
+            }
+            done = true
+            const idle = (window as { requestIdleCallback?: (run: () => void, options: { timeout: number }) => number }).requestIdleCallback
+            if (idle) idle.call(window, () => void addMilad(), { timeout: 1500 })
+            else window.setTimeout(() => void addMilad(), 300)
+          }
+          map?.once("moveend", go)
+          window.setTimeout(go, 4500)
+        }
         // A restored WebGL context reloads the saved style without custom layers, including any hidden fallback.
         map.on("style.load", () => {
           if (cancelled || !map) return
           if (map.getLayoutProperty("milad-3d", "visibility") === "none") map.setLayoutProperty("milad-3d", "visibility", "visible")
-          map.once("idle", addMilad)
+          map.once("idle", addMiladWhenQuiet)
         })
+        // On a slow line "idle" can take long: show the map once its first tiles are in, never while it's blank.
+        let tiles = 0
+        let firstTile = () => {}
+        map.on("data", (event) => {
+          const data = event as { dataType?: string; sourceId?: string; tile?: unknown }
+          if (data.dataType === "source" && data.sourceId === OMT && data.tile && ++tiles === 1) firstTile()
+        })
+        // Failed tiles are handled by the placeholder above; keep them out of the console.
+        map.on("error", () => undefined)
         map.on("load", () => {
           if (cancelled || !map) return
           map.addSource("rings", { type: "geojson", data: emptyCollection() })
@@ -328,8 +447,11 @@ export function TehranMap({
             setPainted(true)
             window.setTimeout(() => !cancelled && setReady(true), 220)
           }
-          map.once("idle", reveal)
-          window.setTimeout(reveal, 1500)
+          // Settled without a single tile: the map server can't be reached. Keep the placeholder and offer a retry
+          // rather than showing an empty map with pins floating on nothing.
+          map.once("idle", () => (tiles > 0 ? reveal() : setOffline(true)))
+          if (tiles > 0) window.setTimeout(reveal, 900)
+          else firstTile = () => window.setTimeout(reveal, 900)
         })
       })
       .catch(() => {
@@ -490,6 +612,7 @@ export function TehranMap({
         )}
         ref={boxRef}
       />
+      <MapSkeleton failed={failed || stuck || offline} shown={!painted || failed || offline} />
       <div aria-hidden={failed} className="pointer-events-none absolute inset-0 overflow-hidden" ref={layerRef}>
         {anchors.map((anchor) => (
           <div
@@ -534,6 +657,54 @@ function circle(center: LngLat, radius: number, organic = false): GeoJSON.Featur
   }
 }
 
+/**
+ * Stands in for the map until its first tiles are drawn: a still of the map's own opening frame (same camera,
+ * same style, the Milad Tower in the middle), so the live map takes over without a visible change, plus one small
+ * status pill that stays honest about a slow line. It is server-rendered, so it is on screen before any script.
+ */
+function MapSkeleton({ shown, failed }: { shown: boolean; failed: boolean }) {
+  return (
+    <div
+      aria-hidden={!shown}
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden transition-[opacity,visibility] duration-300 ease-out",
+        shown ? "opacity-100" : "invisible opacity-0"
+      )}
+    >
+      {/* A 36 KB still of the opening frame; captured from the live map at a 390×844 phone. */}
+      <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" fetchPriority="high" src="/map/opening.webp" />
+      <div className="absolute inset-x-0 top-[46%] flex justify-center px-6">
+        <div
+          className="map-skeleton-pill pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-white/95 ps-3.5 pe-4 text-[14px] text-label shadow-[0_2px_12px_rgb(15_23_42/0.08)]"
+          role="status"
+        >
+          {failed ? (
+            <>
+              <WifiOff aria-hidden="true" className="size-4 text-label-secondary" strokeWidth={2} />
+              <span>نقشه باز نشد</span>
+              <button
+                className="-me-2 h-10 px-2 font-medium text-ios-blue active:opacity-60"
+                onClick={() => window.location.reload()}
+                type="button"
+              >
+                دوباره امتحان کن
+              </button>
+            </>
+          ) : (
+            <>
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-label-secondary" strokeWidth={2.25} />
+              <span className="grid">
+                <span className="map-skeleton-now [grid-area:1/1]">داریم نقشه‌ی تهران رو میاریم…</span>
+                <span className="map-skeleton-later [grid-area:1/1]">اینترنت یه کم کنده، نقشه داره میاد…</span>
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ---------------- Style ---------------- */
 
 const OMT = "openmaptiles"
@@ -541,7 +712,7 @@ const MILAD_CENTER: LngLat = [51.37525, 35.74475]
 const roadWidth = (base: number, top: number): unknown => ["interpolate", ["exponential", 1.6], ["zoom"], 9, base, 17, top]
 
 /** Jobino's map: a cool, quiet light palette so the blue pins carry the screen. */
-function jobinoStyle(lite: boolean): StyleSpecification {
+function jobinoStyle(lite: boolean, index: TileIndex | null): StyleSpecification {
   const major = ["match", ["get", "class"], ["primary", "trunk"], true, false]
   const motorway = ["match", ["get", "class"], ["motorway"], true, false]
   const mid = ["match", ["get", "class"], ["secondary", "tertiary"], true, false]
@@ -553,7 +724,8 @@ function jobinoStyle(lite: boolean): StyleSpecification {
     sources: {
       [OMT]: {
         type: "vector",
-        url: `${TILES}/planet`,
+        // The index was already fetched alongside the library; inlining it saves the map one more round trip.
+        ...(index ? { tiles: index.tiles, minzoom: index.minzoom ?? 0, maxzoom: index.maxzoom ?? 14 } : { url: `${TILES}/planet` }),
         attribution: "© OpenStreetMap",
       },
       // The Milad Tower ships with the app, so it stands from the first frame, whatever the network does.

@@ -18,6 +18,7 @@ import {
   Receipt,
   Search,
   ShoppingBag,
+  TowerControl,
   Truck,
   X,
   type LucideIcon,
@@ -184,6 +185,18 @@ export function StartFlow() {
 
   const chooseHome = (next: Home) => {
     saveHome(next)
+    setAskAgain(false)
+    setCity("تهران")
+    setMoved(false)
+    setFocus(null)
+    setZoom(null)
+    setTarget(null)
+    setIntro(true)
+  }
+  /** «کل تهران»: forget the neighbourhood and look at the whole city from the Milad Tower, like the first visit. */
+  const showWholeCity = () => {
+    saveHome(null)
+    skipForNow()
     setAskAgain(false)
     setCity("تهران")
     setMoved(false)
@@ -760,8 +773,13 @@ export function StartFlow() {
         }}
         onOpenChange={setPlaceOpen}
         onPick={pickPlace}
+        onWholeCity={() => {
+          setPlaceOpen(false)
+          showWholeCity()
+        }}
         open={placeOpen}
         seeker={seeker}
+        wholeCity={!homeKnown}
       />
 
       <LocateCard
@@ -831,6 +849,8 @@ function PlaceSheet({
   seeker,
   onPick,
   onLocate,
+  onWholeCity,
+  wholeCity,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -839,6 +859,9 @@ function PlaceSheet({
   seeker: boolean
   onPick: (city: string, area?: string) => void
   onLocate: () => void
+  onWholeCity: () => void
+  /** Showing the whole city right now (no neighbourhood picked). */
+  wholeCity: boolean
 }) {
   const [province, setProvince] = useState<string | null>(null)
   const [step, setStep] = useState<"province" | "city" | "area">("province")
@@ -857,6 +880,10 @@ function PlaceSheet({
   const choose = (nextCity: string, nextArea?: string) => {
     reset(false)
     onPick(nextCity, nextArea)
+  }
+  const whole = () => {
+    reset(false)
+    onWholeCity()
   }
 
   return (
@@ -896,6 +923,18 @@ function PlaceSheet({
             موقعیت فعلی من
           </button>
         ) : null}
+        {step === "province" ? (
+          <button
+            aria-selected={wholeCity}
+            className="ios-press flex h-[52px] items-center gap-2.5 text-start text-[16px] text-ios-blue outline-none focus-visible:bg-black/[0.03]"
+            onClick={whole}
+            role="option"
+            type="button"
+          >
+            <TowerControl aria-hidden="true" className="size-5" strokeWidth={2} />
+            کل تهران
+          </button>
+        ) : null}
         {step === "province"
           ? PROVINCES.map((item) => (
               <NavRow
@@ -916,9 +955,17 @@ function PlaceSheet({
                   <OptionRow key={item} label={item} onSelect={() => choose(item)} selected={city === item} />
                 )
               )
-            : AREAS.map((item) => (
-                <OptionRow key={item} label={item} onSelect={() => choose("تهران", item)} selected={city === "تهران" && area === item} />
-              ))}
+            : [
+                <OptionRow key="whole" label="کل تهران" onSelect={whole} selected={wholeCity} />,
+                ...AREAS.map((item) => (
+                  <OptionRow
+                    key={item}
+                    label={item}
+                    onSelect={() => choose("تهران", item)}
+                    selected={!wholeCity && city === "تهران" && area === item}
+                  />
+                )),
+              ]}
       </div>
     </Sheet>
   )
