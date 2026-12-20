@@ -10,7 +10,9 @@ import { preconnect } from "react-dom"
 
 import { cn } from "@/lib/utils"
 
-import { TEHRAN_BOUNDS, offsetBy, type LngLat } from "./start-data"
+import { labelBounds, type LandmarkShape } from "./landmarks/size"
+import { offsetBy, type LngLat } from "./start-data"
+import { TEHRAN, type Region } from "./start-regions"
 
 export type Camera = {
   center: LngLat
@@ -34,6 +36,8 @@ export type MapAnchor = {
   z?: number
   /** Shrink with distance when the camera is tilted (pins); labels keep their size. */
   depth?: boolean
+  /** Leave the building and its footprint clear above this label. */
+  model?: boolean
   /**
    * Takes part in label collision: when two labels would overlap, the one with the lower number wins and the
    * other steps back (a pin becomes a dot, a place name fades), like Apple Maps.
@@ -42,6 +46,7 @@ export type MapAnchor = {
 }
 
 type Props = {
+  region: Region
   /** Where the camera starts (before the first move). */
   initial: Camera
   camera: Camera
@@ -95,21 +100,32 @@ export function isLite() {
   )
 }
 
+// Leave room for the viewport around edge neighbourhoods, even on a wide screen.
+function cameraBounds(region: Region): [LngLat, LngLat] {
+  if (region === TEHRAN) return region.bounds
+  const [sw, ne] = region.bounds
+  return [offsetBy(sw, -5000, -5000), offsetBy(ne, 5000, 5000)]
+}
+
 type TileIndex = { tiles: string[]; minzoom?: number; maxzoom?: number }
 const loadLibrary = () => import("maplibre-gl")
 const loadTower = () => import("./milad-layer")
-let warm: { lib: ReturnType<typeof loadLibrary>; tower: ReturnType<typeof loadTower>; index: Promise<TileIndex | null> } | null = null
+const loadLandmarks = () => import("./landmarks/layer")
+let warm: {
+  lib: ReturnType<typeof loadLibrary>
+  tower?: ReturnType<typeof loadTower>
+  landmarks?: ReturnType<typeof loadLandmarks>
+  index: Promise<TileIndex | null>
+} | null = null
 
 /**
  * Starts the map library download and the tile index request side by side, the moment this file loads
  * (before React has even mounted), instead of one after the other once the page is on screen.
  */
-function warmUp() {
+function warmUp(region?: Region) {
   if (!warm) {
     warm = {
       lib: loadLibrary(),
-      // The detailed Milad Tower downloads alongside, so it is ready by the first frame instead of swapping in later.
-      tower: loadTower(),
       index: fetch(`${TILES}/planet`)
         .then((response) => (response.ok ? response.json() : null))
         .then((json: TileIndex | null) =>
@@ -118,6 +134,8 @@ function warmUp() {
         .catch(() => null),
     }
   }
+  if (region === TEHRAN) warm.tower ??= loadTower()
+  if (region?.landmark.model) warm.landmarks ??= loadLandmarks()
   return warm
 }
 if (typeof window !== "undefined") warmUp()
@@ -168,12 +186,13 @@ function prefetchView(template: string, view: Camera, maxzoom: number, priority:
 }
 
 /**
- * The real map of Tehran (OpenStreetMap vector data, a few small tiles) drawn in Jobino's own light style:
+ * The real city map (OpenStreetMap vector data, a few small tiles) drawn in Jobino's own light style:
  * soft streets and 3D buildings (flat on lighter devices). The camera dives, flies, glides and tilts;
  * anything React renders in `anchors` stands on the map at a real coordinate and follows every move without
  * re-rendering. The library itself is loaded only after the page is on screen.
  */
 export function TehranMap({
+  region,
   initial,
   camera,
   move,
@@ -190,6 +209,10 @@ export function TehranMap({
 }: Props) {
   preconnect(TILES, { crossOrigin: "anonymous" })
   const boxRef = useRef<HTMLDivElement>(null)
+  const currentRegion = useRef(region)
+  currentRegion.current = region
+  const syncLandmark = useRef<() => void>(() => {})
+  const modelShape = useRef<LandmarkShape | undefined>(undefined)
   const layerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const anchorEls = useRef(new Map<string, HTMLDivElement>())
@@ -220,6 +243,12 @@ export function TehranMap({
     const width = box.clientWidth
     const height = box.clientHeight
     const tilt = map.getPitch() / 60
+    const marker = modelShape.current && anchorsRef.current.find((anchor) => anchor.model)
+    const shape =
+      marker && modelShape.current ? labelBounds(modelShape.current, map.getZoom(), map.getPitch(), map.getBearing()) : undefined
+    const origin = marker && modelShape.current && map.project(modelShape.current.at)
+    // A street-level view can fill the screen with the building. Keep nearby jobs reachable.
+    const reserve = shape && shape.halfWidth < width * 0.4 && shape.top + shape.base < height * 0.45
     const boxes: {
       anchor: MapAnchor
       el: HTMLDivElement
@@ -228,12 +257,28 @@ export function TehranMap({
     for (const anchor of anchorsRef.current) {
       const el = anchorEls.current.get(anchor.id)
       if (!el) continue
-      const point = map.project(anchor.at)
+      const point = map.project(anchor.model && modelShape.current ? modelShape.current.at : anchor.at)
       const off = point.x < -120 || point.x > width + 120 || point.y < -160 || point.y > height + 160
       el.style.visibility = off ? "hidden" : ""
       if (off) continue
       // Farther away (higher on the screen) reads a little smaller, like real objects on a tilted ground.
       const scale = anchor.depth ? Math.max(0.72, 1 - (1 - point.y / height) * 0.3 * tilt) : 1
+      const building = anchor.model ? shape : undefined
+      const ground = point.y
+      if (building) point.y += building.base
+      // A crowded pin shrinks to a dot. Keep those dots off the facade, too.
+      if (
+        reserve &&
+        origin &&
+        anchor.depth &&
+        (anchor.collide ?? 0) > 0 &&
+        Math.abs(point.x - origin.x) < shape.halfWidth + 4 &&
+        point.y > origin.y - shape.top &&
+        point.y < origin.y + shape.base + 4
+      ) {
+        el.style.visibility = "hidden"
+        continue
+      }
       el.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`
       if (anchor.collide === undefined || !collide) continue
       const label = el.querySelector<HTMLElement>('[data-label="true"][data-shown="true"]')
@@ -247,12 +292,14 @@ export function TehranMap({
         size = [label.offsetWidth, label.offsetHeight]
         sizes.current.set(label, size)
       }
-      const w = (size[0] * scale) / 2 + 4
+      const w = Math.max((size[0] * scale) / 2, building && reserve ? building.halfWidth : 0) + 4
       const h = size[1] * scale
       // Pins stand above their point; place names sit centred on it.
-      const rect: [number, number, number, number] = label.classList.contains("city-pin")
-        ? [point.x - w, point.y - h, point.x + w, point.y]
-        : [point.x - w, point.y - h / 2, point.x + w, point.y + h / 2]
+      const rect: [number, number, number, number] = building
+        ? [point.x - w, reserve ? ground - building.top : point.y, point.x + w, point.y + h + 6]
+        : label.classList.contains("city-pin")
+          ? [point.x - w, point.y - h, point.x + w, point.y]
+          : [point.x - w, point.y - h / 2, point.x + w, point.y + h / 2]
       boxes.push({ anchor, el, rect })
     }
     boxes.sort((a, b) => (a.anchor.collide ?? 0) - (b.anchor.collide ?? 0))
@@ -273,13 +320,15 @@ export function TehranMap({
     let cancelled = false
     let map: MapLibreMap | null = null
 
-    const { lib, index } = warmUp()
+    const { lib, index } = warmUp(region)
     // The opening view loads with the map itself; fetch where the dive passes and lands meanwhile, so the camera
     // never comes down onto blank ground.
     void index.then((found) => {
       const template = found?.tiles[0]
-      if (!template || cancelled || camera.zoom - initial.zoom < 0.5) return
+      if (!template || cancelled) return
       const top = found.maxzoom ?? 14
+      void prefetchView(template, { ...initial, pitch: move === "dive" && initial.pitch === 0 ? 40 : initial.pitch }, top, "high")
+      if (camera.zoom - initial.zoom < 0.5) return
       void prefetchView(template, camera, top, "low", -1).then(() => {
         if (!cancelled) void prefetchView(template, camera, top, "low")
       })
@@ -299,7 +348,7 @@ export function TehranMap({
             // A straight-down start hides the shaft behind the pod until the dive is well under way.
             pitch: move === "dive" && initial.pitch === 0 ? 40 : initial.pitch,
             bearing: initial.bearing,
-            maxBounds: TEHRAN_BOUNDS,
+            maxBounds: cameraBounds(region),
             minZoom: 9,
             maxZoom: 18,
             maxPitch: 70,
@@ -339,26 +388,58 @@ export function TehranMap({
           callbacks.current.onExplore?.([center.lng, center.lat], false, map.getZoom())
         })
         map.on("click", (event) => callbacks.current.onExplore?.([event.lngLat.lng, event.lngLat.lat], true, map?.getZoom() ?? 0))
-        // Resolves once the detailed tower stands (or gave up); the map is shown only then, so the tower never
-        // visibly swaps from the simple stand-in to the detailed one.
+        // Wait for the first model frame or fall back to the marker on limited GL contexts.
         let towerSettled = () => {}
         const towerReady = new Promise<void>((resolve) => (towerSettled = resolve))
-        const addMilad = async () => {
+        let active: Region | undefined
+        const addLandmark = async () => {
+          if (cancelled || !map?.style) return
+          const city = currentRegion.current
+          const id = city === TEHRAN ? "milad-3d-model" : "city-landmark"
+          if (active === city && map.getLayer(id)) return
+          active = city
+          modelShape.current = undefined
+          if (map.getLayer("city-landmark")) map.removeLayer("city-landmark")
+          if (map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
+          map.setLayoutProperty("milad-3d", "visibility", city === TEHRAN ? "visible" : "none")
+          const { model, at, view } = city.landmark
+          if (city !== TEHRAN && !model) {
+            // Clear the actual building from the vector tile without replacing it.
+            if (view?.footprint) {
+              const unit = maplibregl.MercatorCoordinate.fromLngLat(at).meterInMercatorCoordinateUnits()
+              const [width, depth] = view.footprint
+              modelShape.current = { at, width: width * unit, depth: depth * unit, height: 0, yaw: 0 }
+            }
+            place.current(true)
+            towerSettled()
+            return
+          }
           try {
-            const { createMiladLayer } = await warmUp().tower
-            if (cancelled || !map?.style || map.getLayer("milad-3d-model")) return
-            map.addLayer(createMiladLayer(towerSettled), "heat")
+            const loaded = warmUp(city)
+            const layer = model ? await loaded.landmarks! : await loaded.tower!
+            if (currentRegion.current !== city || cancelled || !map?.style || map.getLayer(id)) return
+            map.addLayer(
+              "createMiladLayer" in layer
+                ? layer.createMiladLayer(towerSettled)
+                : layer.createLandmarkLayer(model!, (shape) => {
+                    modelShape.current = shape
+                    place.current(true)
+                    towerSettled()
+                  }),
+              "heat"
+            )
           } catch {
             // MapLibre registers the layer before calling onAdd, which can fail on a limited GL context.
-            if (!cancelled && map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
+            if (cancelled || currentRegion.current !== city) return
+            if (map?.style && map.getLayer(id)) map.removeLayer(id)
             towerSettled()
           }
         }
+        syncLandmark.current = addLandmark
         // A restored WebGL context reloads the saved style without custom layers, including any hidden fallback.
         map.on("style.load", () => {
           if (cancelled || !map) return
-          if (map.getLayoutProperty("milad-3d", "visibility") === "none") map.setLayoutProperty("milad-3d", "visibility", "visible")
-          if (map.getLayer("heat")) map.once("idle", () => void addMilad())
+          if (map.getLayer("heat")) map.once("idle", () => void addLandmark())
         })
         // On a slow line "idle" can take long: show the map once its first tiles are in, never while it's blank.
         let tiles = 0
@@ -430,7 +511,7 @@ export function TehranMap({
           })
           // Show the map only once its first tiles are drawn (or after 1.5s on a slow line), then start the
           // opening camera move a beat later, so the dive happens in view instead of behind a blank screen.
-          void addMilad()
+          void addLandmark()
           let revealed = false
           const show = () => {
             if (revealed || cancelled) return
@@ -454,6 +535,7 @@ export function TehranMap({
 
     return () => {
       cancelled = true
+      if (map?.style && map.getLayer("city-landmark")) map.removeLayer("city-landmark")
       if (map?.style && map.getLayer("milad-3d-model")) map.removeLayer("milad-3d-model")
       map?.remove()
       mapRef.current = null
@@ -462,8 +544,13 @@ export function TehranMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    if (ready) syncLandmark.current()
+  }, [region, ready])
+
   /* ---------- Camera ---------- */
-  const cameraKey = `${camera.center.join(",")}|${camera.zoom}|${camera.pitch}|${camera.bearing}|${JSON.stringify(camera.padding ?? null)}|${recenterKey}`
+  const cameraKey = `${region.name}|${camera.center.join(",")}|${camera.zoom}|${camera.pitch}|${camera.bearing}|${JSON.stringify(camera.padding ?? null)}|${recenterKey}`
+  const boundedCity = useRef(region.name)
   const lastCamera = useRef<{ camera: Camera; recenterKey: number } | null>(null)
   useEffect(() => {
     const map = mapRef.current
@@ -474,6 +561,7 @@ export function TehranMap({
     const here = map.getCenter()
     const onlyFollowed =
       previous !== null &&
+      boundedCity.current === region.name &&
       previous.recenterKey === recenterKey &&
       previous.camera.zoom === camera.zoom &&
       previous.camera.pitch === camera.pitch &&
@@ -486,6 +574,10 @@ export function TehranMap({
     const arrive = () => {
       if (arrived) return
       arrived = true
+      if (boundedCity.current !== region.name) {
+        map.setMaxBounds(cameraBounds(region))
+        boundedCity.current = region.name
+      }
       callbacks.current.onArrive?.()
     }
     const target = {
@@ -497,6 +589,11 @@ export function TehranMap({
     }
     const time = reduce ? 0 : (duration ?? (move === "fly" ? FLY_MS : move === "dive" ? DIVE_MS : 900))
     map.stop()
+    // Clamping either end of an intercity flight makes the camera jump.
+    if (boundedCity.current !== region.name) {
+      map.setMaxBounds(null)
+      boundedCity.current = ""
+    }
     map.once("moveend", arrive)
     if (move === "jump" || time === 0) map.jumpTo(target)
     else if (move === "fly")
@@ -605,7 +702,7 @@ export function TehranMap({
         )}
         ref={boxRef}
       />
-      <MapSkeleton failed={failed || stuck || offline} shown={!painted || failed || offline} />
+      <MapSkeleton city={region.name} failed={failed || stuck || offline} shown={!painted || failed || offline} />
       <div aria-hidden={failed} className="pointer-events-none absolute inset-0 overflow-hidden" ref={layerRef}>
         {anchors.map((anchor) => (
           <div
@@ -650,12 +747,8 @@ function circle(center: LngLat, radius: number, organic = false): GeoJSON.Featur
   }
 }
 
-/**
- * Stands in for the map until its first tiles are drawn: a still of the map's own opening frame (same camera,
- * same style, the Milad Tower in the middle), so the live map takes over without a visible change, plus one small
- * status pill that stays honest about a slow line. It is server-rendered, so it is on screen before any script.
- */
-function MapSkeleton({ shown, failed }: { shown: boolean; failed: boolean }) {
+/** Before hydration we don't yet know which city's still is safe to show. */
+export function MapSkeleton({ city, shown, failed }: { city?: string; shown: boolean; failed: boolean }) {
   return (
     <div
       aria-hidden={!shown}
@@ -665,7 +758,9 @@ function MapSkeleton({ shown, failed }: { shown: boolean; failed: boolean }) {
       )}
     >
       {/* A 36 KB still of the opening frame; captured from the live map at a 390×844 phone. */}
-      <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" fetchPriority="high" src="/map/opening.webp" />
+      {city === TEHRAN.name && (
+        <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" fetchPriority="high" src="/map/opening.webp" />
+      )}
       <div className="absolute inset-x-0 top-[46%] flex justify-center px-6">
         <div
           className="map-skeleton-pill pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-white/95 ps-3.5 pe-4 text-[14px] text-label shadow-[0_2px_12px_rgb(15_23_42/0.08)]"
@@ -687,7 +782,9 @@ function MapSkeleton({ shown, failed }: { shown: boolean; failed: boolean }) {
             <>
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-label-secondary" strokeWidth={2.25} />
               <span className="grid">
-                <span className="map-skeleton-now [grid-area:1/1]">داریم نقشه‌ی تهران رو میاریم…</span>
+                <span className="map-skeleton-now [grid-area:1/1]">
+                  {city ? `داریم نقشه‌ی ${city} رو میاریم…` : "داریم نقشه رو میاریم…"}
+                </span>
                 <span className="map-skeleton-later [grid-area:1/1]">اینترنت یه کم کنده، نقشه داره میاد…</span>
               </span>
             </>

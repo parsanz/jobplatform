@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils"
 import { showToast } from "@/stores/toast-store"
 
 import { NEARBY_JOBS, RING_METERS, TOP_ROLES, offsetBy, type Commute, type JobType, type LngLat, type NearbyJob } from "./start-data"
+import { TEHRAN, type Region } from "./start-regions"
+import { placeName } from "./start-world"
 import { flatCamera, scatter } from "./start-scene"
 import { TehranMap, type Camera, type MapAnchor } from "./tehran-map"
 
@@ -22,6 +24,7 @@ const CARD_SHADOW = "shadow-[0_8px_24px_rgb(0_0_0/0.04),0_1px_3px_rgb(0_0_0/0.04
 const LEAVE_MS = 340
 
 type Props = {
+  region: Region
   kind: "jobs" | "talent"
   commute: Commute
   /** The place's name (a neighbourhood, or wherever the user panned to). */
@@ -35,7 +38,7 @@ type Props = {
 }
 
 /** The flat map the camera lands on: jobs near the seeker, or people near the employer's business. */
-export function StartResults({ kind, commute, area, origin, count, onBack, onSearch }: Props) {
+export function StartResults({ region, kind, commute, area, origin, count, onBack, onSearch }: Props) {
   const [leaving, setLeaving] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -53,9 +56,17 @@ export function StartResults({ kind, commute, area, origin, count, onBack, onSea
       )}
     >
       {kind === "jobs" ? (
-        <JobsResults area={area} center={origin} commute={commute} count={count} leaving={leaving} onBack={back} />
+        <JobsResults region={region} area={area} center={origin} commute={commute} count={count} leaving={leaving} onBack={back} />
       ) : (
-        <TalentResults center={origin} commute={commute} count={count} leaving={leaving} onBack={back} onSearch={onSearch} />
+        <TalentResults
+          region={region}
+          center={origin}
+          commute={commute}
+          count={count}
+          leaving={leaving}
+          onBack={back}
+          onSearch={onSearch}
+        />
       )}
     </div>
   )
@@ -73,6 +84,7 @@ const TYPE_OPTIONS: { value: "all" | JobType; label: string }[] = [
 const MODE_LABEL = { walk: "پیاده", metro: "با مترو", bus: "با اتوبوس" } as const
 
 function JobsResults({
+  region,
   area,
   center,
   commute,
@@ -81,6 +93,7 @@ function JobsResults({
   onBack,
 }: {
   area: string
+  region: Region
   center: LngLat
   commute: Commute
   count: number
@@ -179,6 +192,7 @@ function JobsResults({
         )}
       >
         <TehranMap
+          region={region}
           anchors={anchors}
           camera={camera}
           className="inset-0"
@@ -270,7 +284,10 @@ function JobsResults({
                 <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
                   <span className="text-[15px] leading-[1.5] font-semibold text-label">{job.title}</span>
                   <span className="text-[12px] leading-[1.5] text-label-secondary">
-                    {job.company} • {job.area}
+                    {job.company} •{" "}
+                    {region === TEHRAN || job.type === "remote"
+                      ? job.area
+                      : placeName(region, job.pin ? flatPinToMap(center, job.pin) : center)}
                   </span>
                   <span className="flex items-center gap-2">
                     {job.type === "remote" ? (
@@ -303,6 +320,7 @@ function JobsResults({
 /* ---------------- Employer: people near my business ---------------- */
 
 function TalentResults({
+  region,
   center,
   commute,
   count,
@@ -310,6 +328,7 @@ function TalentResults({
   onBack,
   onSearch,
 }: {
+  region: Region
   center: LngLat
   commute: Commute
   count: number
@@ -364,6 +383,7 @@ function TalentResults({
     <>
       <div className={cn("absolute inset-0 overflow-hidden transition-transform duration-500 ease-ios", leaving && "scale-105")}>
         <TehranMap
+          region={region}
           anchors={anchors}
           camera={camera}
           className="inset-0"

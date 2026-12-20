@@ -2,7 +2,8 @@
    things. Near home they are the hand-placed pins; anywhere else, the jobs (or people) of that spot. */
 
 import { COUNTS, JOB_PINS, TALENT_PINS, pinToMap, type Commute, type LngLat, type Role } from "./start-data"
-import { PLACES, WORLD_COMPANIES, distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
+import { TEHRAN, type Region } from "./start-regions"
+import { WORLD_COMPANIES, distance, jobsAround, placeName, tripFrom, type Trip, type WorldJob } from "./start-world"
 
 export type Listing = {
   id: string
@@ -84,19 +85,19 @@ export function matchesQuery(role: string, company: string, query: string) {
 }
 
 const LINKS = ["در", "تو", "توی", "نزدیک", "اطراف", "حوالی", "محله", "محله‌ی"]
-const BY_LENGTH = [...PLACES].sort((a, b) => b.name.length - a.name.length)
-
 /**
  * «چه کاری؟ کجا؟» in one field: splits a neighbourhood or landmark out of the search («حسابدار ونک»,
  * «باریستا نزدیک تجریش», or just «ونک»). Spacing and the half-space are forgiven («سعادت آباد» = «سعادت‌آباد»).
  */
-export function splitPlace(query: string): { text: string; place: { name: string; at: LngLat } | null } {
+export function splitPlace(query: string, region: Region): { text: string; place: { name: string; at: LngLat } | null } {
   const plain = query.replace(/ي/g, "ی").replace(/ك/g, "ک")
-  for (const place of BY_LENGTH) {
-    const chars = [...place.name.replace(/[\u200c\s]/g, "")]
-    if (chars.length < 3) continue
-    // Persian letters need no escaping; any spaces or half-spaces may sit between them.
-    const pattern = new RegExp(chars.join("[\\s\u200c]*"))
+  if (!plain.trim()) return { text: "", place: null }
+  // Multi-word neighbourhoods take precedence over a shorter name inside them.
+  const places = Array.from(new Set([...region.places, ...region.areas])).sort((a, b) => b.name.length - a.name.length)
+  for (const place of places) {
+    const chars = [...squash(place.name)]
+    const name = chars.map((char) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\u200c]*")
+    const pattern = new RegExp(`(?:^|[\\s،,])${name}(?=$|[\\s،,])`)
     const match = plain.match(pattern)
     if (!match || match.index === undefined) continue
     const words = (plain.slice(0, match.index) + " " + plain.slice(match.index + match[0].length)).split(/[\s،,]+/).filter(Boolean)
@@ -129,6 +130,7 @@ export function companyFor(query: string): string | null {
 
 /** Pins and cards for the current view, nearest first. */
 export function listingsFor({
+  region,
   role,
   home,
   focus,
@@ -136,6 +138,7 @@ export function listingsFor({
   query,
   reach = 1500,
 }: {
+  region: Region
   role: Role
   home: LngLat
   /** A spot the user panned or tapped to (null = home). */
@@ -149,27 +152,31 @@ export function listingsFor({
   const searching = query.trim().length > 0
   const company = role === "seeker" && searching ? companyFor(query) : null
   if (company) {
-    const designed = listingsFor({ role, home, focus: null, commute: 45, query: "" }).filter((item) => item.company === company)
-    const world = jobsAround(home, 6500, 400, { at: home, radius: 1700 }).filter((job) => job.company === company)
-    return [...designed, ...world.slice(0, 10 - designed.length).map((job) => toListing(job, role, home))]
+    const designed = listingsFor({ region, role, home, focus: null, commute: 45, query: "" }).filter((item) => item.company === company)
+    const world = jobsAround(region, home, 6500, 400, { at: home, radius: 1700 }).filter((job) => job.company === company)
+    return [...designed, ...world.slice(0, 10 - designed.length).map((job) => toListing(job, role, home, region))]
   }
   if (focus || searching) {
     const center = focus ?? home
     const designed =
       !focus && searching
-        ? listingsFor({ role, home, focus: null, commute: 45, query: "" }).filter((item) => matchesQuery(item.role, item.company, query))
+        ? listingsFor({ region, role, home, focus: null, commute: 45, query: "" }).filter((item) =>
+            matchesQuery(item.role, item.company, query)
+          )
         : []
-    // Hand-placed pins only exist around home in the default view, so only a search needs to step around them.
+    // Keep the original Tehran results. Elsewhere a neighbourhood search can include the streets around home.
     const world = jobsAround(
+      region,
       center,
       searching ? 3600 : reach,
-      searching ? 160 : 90,
-      searching ? { at: home, radius: 1700 } : undefined
+      // Extra sites near the landmark must not push a matching grid job out before filtering.
+      searching ? 160 + (region.nearby?.length ?? 0) : 90,
+      searching && (region === TEHRAN || !focus) ? { at: home, radius: 1700 } : undefined
     ).filter((job) => matchesQuery(job.role, job.company, query))
     // Exploring: spread the picks over the whole view (spacing grows with the zoom-out), so every pin has room
     // for its title instead of a crowd of dots around the centre.
     const picked = searching ? world.slice(0, 16 - designed.length) : spread(world, reach * 0.3, 12)
-    return [...designed, ...picked.map((job) => toListing(job, role, home))]
+    return [...designed, ...picked.map((job) => toListing(job, role, home, region))]
   }
 
   if (role === "seeker") {
@@ -181,7 +188,7 @@ export function listingsFor({
         role: pin.role,
         company: pin.company,
         at,
-        area: placeName(at),
+        area: placeName(region, at),
         trip: { minutes: pin.minutes, mode: pin.minutes <= 14 ? "walk" : "metro" },
         salary: SALARY[pin.role] ?? "توافقی",
         partTime: PART_TIME.has(pin.role),
@@ -198,7 +205,7 @@ export function listingsFor({
       role: pin.role,
       company: "",
       at,
-      area: placeName(at),
+      area: placeName(region, at),
       trip: { minutes: pin.minutes, mode: pin.minutes <= 14 ? "walk" : "metro" },
       salary: "",
       partTime: false,
@@ -207,14 +214,14 @@ export function listingsFor({
   })
 }
 
-function toListing(job: WorldJob, role: Role, home: LngLat): Listing {
+function toListing(job: WorldJob, role: Role, home: LngLat, region: Region): Listing {
   return {
     id: job.id,
     kind: role === "seeker" ? "job" : "people",
     role: job.role,
     company: job.company,
     at: job.at,
-    area: placeName(job.at),
+    area: placeName(region, job.at),
     trip: tripFrom(home, job.at),
     salary: SALARY[job.role] ?? "توافقی",
     partTime: PART_TIME.has(job.role),

@@ -7,23 +7,22 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { faDigits, faNumber } from "@/lib/format/fa"
 import { cn } from "@/lib/utils"
 
+import { postedLabel } from "./start-deck"
 import { CompanyLogo } from "./start-logos"
 
 import { COMMUTE_STEPS, DENSITY, MAP_ZOOM, RING_METERS, offsetBy, planeToMap, type Commute, type LngLat, type Role } from "./start-data"
 import type { Listing } from "./start-listing"
-import { PLACES, TRIP_LABEL, countAround, distance, placeName, tripFrom } from "./start-world"
+import type { Region } from "./start-regions"
+import { TRIP_LABEL, countAround, distance, placeName, tripFrom } from "./start-world"
 import { TehranMap, type Camera, type MapAnchor } from "./tehran-map"
 
 const A = "/figma/start"
 const BEARING = -18
-/** The first thing every visit sees: Tehran at an angle around the Milad Tower, before diving to home. */
-const MILAD: LngLat = [51.3753, 35.7448]
-/** Close enough for the tower to stand in 3D, tilted like the rest of the map. */
-const MILAD_VIEW = (boost: number, padding: ScreenPadding): Camera => ({
-  center: MILAD,
-  zoom: 14.5 + boost,
+const landmarkView = ({ at, view }: Region["landmark"], boost: number, padding: ScreenPadding): Camera => ({
+  center: at,
+  zoom: Math.min(18, (view?.zoom ?? 14.5) + boost),
   pitch: 58,
-  bearing: BEARING,
+  bearing: view?.bearing ?? BEARING,
   padding,
 })
 /** Closer in = steeper look, farther out = more of a bird's-eye view. */
@@ -46,11 +45,12 @@ export function isAway(home: LngLat, focus: LngLat | null): focus is LngLat {
 }
 
 /** The place in focus: its name, what it holds and how far it is from home. */
-export function describePlace(home: LngLat, at: LngLat, role: Role, commute: Commute) {
-  return { name: placeName(at), count: countAround(at, role, commute), trip: tripFrom(home, at) }
+export function describePlace(region: Region, home: LngLat, at: LngLat, role: Role, commute: Commute) {
+  return { name: placeName(region, at), count: countAround(region, at, role, commute), trip: tripFrom(home, at) }
 }
 
 type SceneProps = {
+  region: Region
   role: Role
   commute: Commute
   home: LngLat
@@ -71,6 +71,10 @@ type SceneProps = {
   free: boolean
   /** We know where home is; without it there is no «you», no reach ring, and the camera shows the whole city. */
   homeKnown: boolean
+  /** Home came from the phone's location. A picked neighbourhood is only an area: no «you» dot, no reach ring. */
+  located: boolean
+  /** The picked neighbourhood's name, marked at its centre instead of «you». */
+  homeName: string
   /** Close enough (zoomed in, a tapped neighbourhood, or a search) to name the companies behind each opening. */
   detail: boolean
   /** A spot the user tapped: the camera glides in on it. */
@@ -83,11 +87,12 @@ type SceneProps = {
 }
 
 /**
- * «کار نزدیک تو» on the real map of Tehran. Home (blue, like every map app) sits inside the commute ring;
+ * «کار نزدیک تو» on the real city map. Home (blue, like every map app) sits inside the commute ring;
  * every opening is an orange Karjoor pin whose card lives in the sheet below: swipe the cards and the pin
  * lights up, tap a pin and its card comes forward. Pan anywhere or tap a spot to see what that place holds.
  */
 export function CityScene({
+  region,
   role,
   commute,
   home,
@@ -101,6 +106,8 @@ export function CityScene({
   recenterKey,
   free,
   homeKnown,
+  located,
+  homeName,
   detail,
   target,
   onSelect,
@@ -115,14 +122,20 @@ export function CityScene({
     () => (window.matchMedia(WIDE).matches ? 0.6 : 0),
     () => 0
   )
+  const { landmark } = region
   const tilt = TILT[commute]
   const away = isAway(home, focus)
   const center = away ? focus : home
 
   // First arrival is a dive; later trips across the city are flights.
   const landedOnce = useRef(false)
+  const [arrivedCity, setArrivedCity] = useState(region.name)
+  // A direct neighbourhood choice in another city first passes its landmark.
+  const viaLandmark = intro && homeKnown && arrivedCity !== region.name && !target && !fitTo && !leaving
   const arrive = () => {
     landedOnce.current = true
+    setArrivedCity(region.name)
+    if (viaLandmark) return
     onArrive()
   }
 
@@ -137,15 +150,14 @@ export function CityScene({
     if (leaving === "results") return flatCamera(center, commute)
     if (fit && !leaving) return { center: fit.center, zoom: fit.zoom, pitch: 24, bearing: BEARING, padding: fitPadding(padding) }
     if (leaving === "list") return { center, zoom: MAP_ZOOM[commute] - 1.6 + boost, pitch: 0, bearing: 0, padding }
-    // No home yet: Tehran at an angle, the Milad Tower standing in the middle of the view.
-    if (!homeKnown && !target) return MILAD_VIEW(boost, padding)
+    if (viaLandmark || (!homeKnown && !target)) return landmarkView(landmark, boost, padding)
     if (target) return { center: target.at, zoom: target.zoom, pitch: tilt, bearing: BEARING, padding }
     return { center, zoom: MAP_ZOOM[commute] - 0.25 + boost, pitch: tilt, bearing: BEARING, padding }
-  }, [boost, center, commute, fit, homeKnown, leaving, padding, target, tilt])
+  }, [viaLandmark, landmark, boost, center, commute, fit, homeKnown, leaving, padding, target, tilt])
 
   // Once the user has the camera, only a real request (a new reach, a search, recentre, a new area, leaving)
   // moves it again; opening a card or exploring never yanks the map away from their zoom.
-  const trigger = `${intro}|${leaving}|${fitKey}|${commute}|${home.join(",")}|${recenterKey}|${boost}|${target?.key ?? 0}|${homeKnown}`
+  const trigger = `${viaLandmark}|${intro}|${leaving}|${fitKey}|${commute}|${home.join(",")}|${recenterKey}|${boost}|${target?.key ?? 0}|${homeKnown}`
   const [held, setHeld] = useState({ trigger, camera: computed })
   const keep = free && held.trigger === trigger
   if (!keep && (held.trigger !== trigger || held.camera !== computed)) setHeld({ trigger, camera: computed })
@@ -159,8 +171,8 @@ export function CityScene({
   const anchors: MapAnchor[] = []
 
   // Place names (quiet), except the ones under «you» and under the focus.
-  for (const label of PLACES) {
-    if (!homeKnown && label.name === "برج میلاد") continue
+  for (const label of region.places) {
+    if ((!homeKnown || viaLandmark) && label.name === landmark.name) continue
     if ((homeKnown && distance(label.at, home) < 420) || (away && distance(label.at, focus) < 420)) continue
     anchors.push({
       id: `label-${label.name}`,
@@ -171,6 +183,8 @@ export function CityScene({
         <span
           className={cn(
             "map-label block w-max -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] leading-none",
+            // Keep the RTL text centred on the same point used to clear the building.
+            landmark.view && "absolute left-0 top-0",
             label.landmark ? "font-semibold text-label-secondary" : "font-medium text-label-tertiary"
           )}
           data-label="true"
@@ -182,29 +196,62 @@ export function CityScene({
     })
   }
 
-  // Without a home, the city's landmark is the anchor of the view: a marker at the foot of the 3D tower.
-  if (!homeKnown)
+  if (!homeKnown || viaLandmark)
     anchors.push({
-      id: "landmark-milad",
-      at: MILAD,
+      id: `landmark-${region.name}`,
+      at: landmark.at,
+      model: !!(landmark.model || landmark.view?.footprint),
       z: 5,
       collide: 0,
       children: (
         // Sits just below the tower's foot, so the 3D tower stands clear above it.
         <div className="absolute left-0 top-0 -translate-x-1/2 translate-y-1.5">
-          <div className="city-pin flex flex-col items-center gap-1" data-label="true" data-shown={settled}>
+          <div className="city-pin flex flex-col items-center gap-1" data-label="true" data-shown={settled || viaLandmark}>
             <span className="flex size-9 items-center justify-center rounded-full border-[2.5px] border-white bg-[#5e5ce6] text-white shadow-[0_2px_8px_rgb(60_50_160/0.35)]">
               <TowerControl aria-hidden="true" className="size-[18px]" strokeWidth={2} />
             </span>
-            <span className="landmark-name whitespace-nowrap text-[14px] leading-none font-semibold text-label">برج میلاد</span>
-            <span className="landmark-name -mt-0.5 whitespace-nowrap text-[11px] leading-none text-label-secondary">نماد تهران</span>
+            <span className="landmark-name whitespace-nowrap text-[14px] leading-none font-semibold text-label">{landmark.name}</span>
+            <span className="landmark-name -mt-0.5 whitespace-nowrap text-[11px] leading-none text-label-secondary">
+              {landmark.model ? (
+                <a
+                  aria-label={`${landmark.subtitle}، منبع مدل سه‌بعدی`}
+                  className="pointer-events-auto hover:underline"
+                  href={`/map/landmarks/credits.html#${landmark.model}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {landmark.subtitle}
+                </a>
+              ) : (
+                landmark.subtitle
+              )}
+            </span>
           </div>
         </div>
       ),
     })
 
+  // A picked neighbourhood: just its name at the centre, like a place label, never a «you are here».
+  if (homeKnown && !located)
+    anchors.push({
+      id: "area-name",
+      at: home,
+      z: 2,
+      // Pins come first; the name steps back when one stands on it.
+      collide: 50,
+      children: (
+        <span
+          className="map-label landmark-name block w-max -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[15px] leading-none font-semibold text-label"
+          data-label="true"
+          data-shown={settled}
+        >
+          {homeName}
+        </span>
+      ),
+    })
+
   // You (home)
-  if (homeKnown)
+  if (homeKnown && located)
     anchors.push({
       id: "you",
       at: home,
@@ -227,7 +274,7 @@ export function CityScene({
   // Minute label on the near edge of the chosen ring (around home)
   for (const step of COMMUTE_STEPS) {
     const active = step === commute && settled && !fit
-    if (!homeKnown) continue
+    if (!homeKnown || !located) continue
     anchors.push({
       id: `ring-${step}`,
       at: nearEdge(home, RING_METERS[step]),
@@ -253,8 +300,10 @@ export function CityScene({
     // Nearest first, a beat apart and capped, so even a wide view settles in well under a second.
     const delay = `${60 + Math.min(index, 8) * 30}ms`
     const named = detail && item.kind === "job" && item.company
-    // Minutes only mean something from a known home; otherwise say which neighbourhood it is in.
-    const where = homeKnown ? `${faDigits(item.trip.minutes)} دقیقه` : item.area
+    // Minutes only mean something from a real location. Around a picked neighbourhood, naming that same
+    // neighbourhood on every pin says nothing, so those say how fresh the opening is instead.
+    const where =
+      homeKnown && located ? `${faDigits(item.trip.minutes)} دقیقه` : homeKnown && item.area === homeName ? postedLabel(item.id) : item.area
     anchors.push({
       id: item.id,
       at: item.at,
@@ -300,7 +349,7 @@ export function CityScene({
 
   // «Here»: the spot you went to, named, with what it holds and how far it is from home
   if (away) {
-    const here = describePlace(home, focus, role, commute)
+    const here = describePlace(region, home, focus, role, commute)
     anchors.push({
       id: "here",
       at: focus,
@@ -340,14 +389,15 @@ export function CityScene({
 
   return (
     <TehranMap
+      region={region}
       anchors={anchors}
       attribution={false}
       camera={camera}
       className="inset-0"
       duration={duration}
       heat={{ points: heatPoints, visible: role === "employer" && settled }}
-      // Every visit opens above the tower, flat and a little farther out, then dives in and tilts.
-      initial={{ center: MILAD, zoom: 12.3 + boost, pitch: 0, bearing: 0, padding }}
+      // Every visit opens above the landmark, flat and a little farther out, then dives in and tilts.
+      initial={{ center: landmark.at, zoom: 12.3 + boost, pitch: 0, bearing: 0, padding }}
       move={move}
       onArrive={arrive}
       onExplore={onExplore}
@@ -356,8 +406,8 @@ export function CityScene({
       rings={{
         center: home,
         // A city-wide search isn't about the commute, so the reach rings step aside.
-        guides: fit || !homeKnown ? [] : COMMUTE_STEPS.map((step) => RING_METERS[step]),
-        active: intro || fit || !homeKnown ? 0 : RING_METERS[commute],
+        guides: fit || !homeKnown || !located ? [] : COMMUTE_STEPS.map((step) => RING_METERS[step]),
+        active: intro || fit || !homeKnown || !located ? 0 : RING_METERS[commute],
         organic: true,
       }}
     />

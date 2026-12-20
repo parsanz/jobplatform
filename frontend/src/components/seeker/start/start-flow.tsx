@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   TowerControl,
   Truck,
+  Navigation,
   X,
   type LucideIcon,
 } from "lucide-react"
@@ -35,16 +36,17 @@ import { cn } from "@/lib/utils"
 import { showToast } from "@/stores/toast-store"
 
 import { postedLabel, StartDeck, type DeckOrigin } from "./start-deck"
-import { AREAS, MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
+import { MAP_ZOOM, COMMUTE_STEPS, COUNTS, type Commute, type LngLat, type Role } from "./start-data"
 import { EmployerTabBar } from "./start-employer-tabs"
 import { companyFor, headlineCount, isKindOnly, listingsFor, splitPlace, type Listing } from "./start-listing"
-import { CITY_CENTER, LocateCard, locate, pickedHome, useHome, type Home } from "./start-locate"
+import { loadRegion, LocateCard, locate, pickedHome, useHome, type Home } from "./start-locate"
 import { CompanyLogo } from "./start-logos"
-import { PROVINCES } from "./start-places"
+import type { Province } from "./start-places"
+import type { Place, Region } from "./start-regions"
 import { StartResults } from "./start-results"
 import { CityScene, describePlace, isAway, type ScreenPadding } from "./start-scene"
 import { TRIP_LABEL } from "./start-world"
-import { isLite } from "./tehran-map"
+import { isLite, MapSkeleton } from "./tehran-map"
 
 const A = "/figma/start"
 const FLY_MS = 620
@@ -98,9 +100,10 @@ export function StartFlow() {
   const [role, setRole] = useState<Role>(view === "talent" || params.get("as") === "employer" ? "employer" : "seeker")
   const [commute, setCommute] = useState<Commute>(15)
   const [query, setQuery] = useState("")
+  const { ready, failed, city, region, home: saved, skipped, select, skipForNow } = useHome()
   const deferredQuery = useDeferredValue(query)
   // One field asks «what? where?»: a place in it moves the search there, the rest is the job.
-  const { text: searchText, place: searchPlace } = useMemo(() => splitPlace(deferredQuery), [deferredQuery])
+  const { text: searchText, place: searchPlace } = useMemo(() => splitPlace(deferredQuery, region), [deferredQuery, region])
   const searching = searchText.length > 0 || searchPlace !== null
   /** The search field has focus: the title steps aside so the field rises to the top while typing. */
   const [typing, setTyping] = useState(false)
@@ -113,9 +116,6 @@ export function StartFlow() {
   const [leaving, setLeaving] = useState<"results" | null>(null)
   const [moved, setMoved] = useState(false)
   const [recenterKey, setRecenterKey] = useState(0)
-  const [city, setCity] = useState("تهران")
-  /** Where home is: asked on the first visit, kept on this device. Without it, the whole city. */
-  const { ready, home: saved, skipped, save: saveHome, skipForNow } = useHome()
   const [askAgain, setAskAgain] = useState(false)
   const [placeOpen, setPlaceOpen] = useState(false)
   const [focus, setFocus] = useState<LngLat | null>(null)
@@ -137,7 +137,7 @@ export function StartFlow() {
   const lite = useSyncExternalStore(noSubscribe, isLite, () => false)
   const seeker = role === "seeker"
   const homeKnown = saved !== null
-  const home = saved?.at ?? CITY_CENTER
+  const home = saved?.at ?? region.landmark.at
   const area = saved?.name ?? city
   const gateOpen = ready && view === "map" && (askAgain || (!homeKnown && !skipped))
   // A company's name in the search: its places on the map and a card to its page, instead of the list.
@@ -151,20 +151,21 @@ export function StartFlow() {
   // Close up, a search, or a tapped neighbourhood: each pin names the company that is hiring.
   const detail = searching || zoomDelta < -0.4
   const away = homeKnown && focus !== null && (isAway(home, focus) || zoomedOut > 0.6) && !searching
-  const here = away ? describePlace(home, focus, role, commute) : null
+  const here = away ? describePlace(region, home, focus, role, commute) : null
   const listings = useMemo(
     () =>
       listingsFor({
+        region,
         role,
         home,
         // Without a home, the openings spread over the whole city (or wherever the user has looked).
         focus: searchPlace ? searchPlace.at : homeKnown ? (away ? focus : null) : (focus ?? home),
         commute,
         query: searchText,
-        reach: homeKnown || zoom !== null ? reach : 2200,
+        reach: homeKnown || zoom !== null ? reach : 2200 * 2 ** (14.5 - (region.landmark.view?.zoom ?? 14.5)),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [role, home, homeKnown, away, focus?.[0], focus?.[1], commute, searchText, searchPlace?.name, reach, zoom === null]
+    [region, role, home, homeKnown, away, focus?.[0], focus?.[1], commute, searchText, searchPlace?.name, reach, zoom === null]
   )
   const noResults = searching && listings.length === 0
   /** The glass card of openings is up. */
@@ -190,39 +191,27 @@ export function StartFlow() {
     return () => window.clearTimeout(timer)
   }, [noResults, deferredQuery])
 
-  const chooseHome = (next: Home) => {
-    saveHome(next)
+  const chooseHome = (next: Region, value: Home | null) => {
+    select(next, value)
     setAskAgain(false)
-    setCity("تهران")
     setMoved(false)
+    setPanning(false)
     setFocus(null)
     setZoom(null)
     setTarget(null)
+    setPinned(null)
+    setSelected(null)
+    setQuery("")
+    setOpen(false)
+    setRecenterKey((key) => key + 1)
     setIntro(true)
   }
-  /** «کل تهران»: forget the neighbourhood and look at the whole city from the Milad Tower, like the first visit. */
-  const showWholeCity = () => {
-    saveHome(null)
-    skipForNow()
-    setAskAgain(false)
-    setCity("تهران")
-    setMoved(false)
-    setFocus(null)
-    setZoom(null)
-    setTarget(null)
-    setIntro(true)
-  }
+  const showWholeCity = (next: Region) => chooseHome(next, null)
   const locateHome = async () => {
     const result = await locate()
-    if (result.ok) chooseHome(result.home)
+    if (result.ok) chooseHome(result.region, result.home)
     else
-      showToast(
-        result.reason === "outside"
-          ? "فعلاً نقشه فقط برای تهرانه"
-          : result.reason === "denied"
-            ? "دسترسی به موقعیت بسته‌ست؛ از تنظیمات مرورگر بازش کن"
-            : "موقعیتت پیدا نشد؛ یه محله انتخاب کن"
-      )
+      showToast(result.reason === "denied" ? "دسترسی به موقعیت بسته‌ست؛ از تنظیمات مرورگر بازش کن" : "موقعیتت پیدا نشد؛ یه محله انتخاب کن")
   }
 
   /* ---------- Card ---------- */
@@ -320,6 +309,7 @@ export function StartFlow() {
     setPinned(null)
     setSelected(null)
   }, [])
+
   const recenter = () => {
     setMoved(false)
     setFocus(null)
@@ -415,42 +405,45 @@ export function StartFlow() {
     close()
   }
 
-  const pickPlace = (nextCity: string, nextArea?: string) => {
-    setPlaceOpen(false)
-    setCity(nextCity)
-    if (nextCity !== "تهران") {
-      showToast(`فرصت‌های ${nextCity} به‌زودی روی نقشه میاد`)
-      return
-    }
-    if (nextArea && nextArea !== saved?.name) chooseHome(pickedHome(nextArea))
+  const pickPlace = (next: Region, area?: Place) => {
+    if (area) chooseHome(next, pickedHome(next, area))
+    else showWholeCity(next)
   }
 
   const gone = leaving !== null || view !== "map"
+  const showRecenter = moved && !gone && !company && !gateOpen
 
   return (
     <div className="relative h-[100dvh] min-h-[640px] w-full overflow-hidden bg-[#edf0f6]" data-lite={lite}>
-      <CityScene
-        commute={commute}
-        fitTo={fitTo}
-        focus={away ? focus : null}
-        home={home}
-        intro={intro}
-        leaving={leaving}
-        listings={listings}
-        onArrive={arrive}
-        onExplore={explore}
-        onSelect={selectFromMap}
-        onShowHere={(from) => openDeck(listings[0]?.id ?? null, from)}
-        free={moved}
-        homeKnown={homeKnown}
-        detail={detail}
-        target={target}
-        onUserMove={userMoved}
-        padding={padding}
-        recenterKey={recenterKey}
-        role={role}
-        selected={activeId}
-      />
+      {ready ? (
+        <CityScene
+          region={region}
+          commute={commute}
+          fitTo={fitTo}
+          focus={away ? focus : null}
+          home={home}
+          intro={intro}
+          leaving={leaving}
+          listings={listings}
+          onArrive={arrive}
+          onExplore={explore}
+          onSelect={selectFromMap}
+          onShowHere={(from) => openDeck(listings[0]?.id ?? null, from)}
+          free={moved}
+          homeKnown={homeKnown}
+          homeName={saved?.name ?? ""}
+          located={saved?.source === "gps"}
+          detail={detail}
+          target={target}
+          onUserMove={userMoved}
+          padding={padding}
+          recenterKey={recenterKey}
+          role={role}
+          selected={activeId}
+        />
+      ) : (
+        <MapSkeleton city={skipped || saved ? city : undefined} shown failed={failed} />
+      )}
 
       {/* The home screen's living gradient, melting into the map */}
       <div
@@ -617,7 +610,9 @@ export function StartFlow() {
         className={cn(
           "liquid-glass ios-press absolute inset-x-0 bottom-[calc(max(12px,env(safe-area-inset-bottom))+84px)] z-20 mx-auto flex h-11 w-fit items-center gap-2 rounded-full ps-4 pe-3 text-[14px] text-label outline-none",
           "transition-[opacity,transform] duration-500 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:start-[478px] lg:end-6 lg:bottom-8",
-          covered || gone || intro || panning ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
+          covered || gone || intro || panning ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100",
+          // Makes room for the location button beside it: centred in the space that's left, never touching it.
+          showRecenter ? "translate-x-[30px] lg:translate-x-0" : "translate-x-0"
         )}
         onClick={homeKnown ? lift : () => setAskAgain(true)}
         tabIndex={covered ? -1 : 0}
@@ -651,18 +646,25 @@ export function StartFlow() {
         )}
       </button>
 
+      {/* Back to where you started: a glass disc with the location arrow, rising in once the map has moved. */}
       <button
         aria-label="برگشت به موقعیت من"
         className={cn(
-          "liquid-glass ios-press absolute end-4 z-20 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,transform,bottom] duration-500 ease-ios focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:end-6 lg:bottom-8",
+          "liquid-glass ios-press group absolute end-4 z-20 flex size-11 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ios-blue/40 lg:end-6 lg:bottom-8",
+          "transition-[opacity,transform,bottom] duration-[420ms] ease-out-expo",
+          // Same row as the floating pill, on the edge.
           open ? "bottom-[calc(max(8px,env(safe-area-inset-bottom))+336px)]" : "bottom-[calc(max(12px,env(safe-area-inset-bottom))+84px)]",
-          moved && !gone && !company && !gateOpen ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+          showRecenter ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-2 scale-90 opacity-0"
         )}
         onClick={recenter}
         tabIndex={moved ? 0 : -1}
         type="button"
       >
-        <img alt="" className="size-5" src={`${A}/gps.svg`} />
+        <Navigation
+          aria-hidden="true"
+          className="size-[18px] -translate-x-px translate-y-px fill-ios-blue text-ios-blue transition-transform duration-300 ease-out-expo group-active:scale-90"
+          strokeWidth={1.6}
+        />
       </button>
 
       {/* ---------- Results: the glass card ---------- */}
@@ -786,42 +788,26 @@ export function StartFlow() {
         </div>
       </section>
 
-      <p
-        className={cn(
-          "pointer-events-none absolute start-3 z-10 text-[8px] text-label-tertiary/70 transition-opacity duration-300 lg:bottom-1",
-          "bottom-[calc(max(12px,env(safe-area-inset-bottom))+76px)]",
-          covered && "opacity-0 lg:opacity-100"
-        )}
-        dir="ltr"
-      >
-        © OpenStreetMap
-      </p>
-
       <PlaceSheet
         area={area}
-        city={city}
-        onLocate={() => {
-          setPlaceOpen(false)
-          void locateHome()
-        }}
+        region={region}
+        onLocate={locateHome}
         onOpenChange={setPlaceOpen}
         onPick={pickPlace}
-        onWholeCity={() => {
-          setPlaceOpen(false)
-          showWholeCity()
-        }}
         open={placeOpen}
         seeker={seeker}
         wholeCity={!homeKnown}
       />
 
       <LocateCard
+        region={region}
+        onChoose={() => setPlaceOpen(true)}
         onHome={chooseHome}
         onSkip={() => {
           skipForNow()
           setAskAgain(false)
         }}
-        open={gateOpen && !gone}
+        open={gateOpen && !gone && !placeOpen}
         seeker={seeker}
       />
 
@@ -867,8 +853,9 @@ export function StartFlow() {
         title={deck?.title ?? deckTitle}
       />
 
-      {view !== "map" ? (
+      {ready && view !== "map" ? (
         <StartResults
+          region={region}
           area={placeLabel}
           commute={commute}
           count={total}
@@ -885,50 +872,73 @@ export function StartFlow() {
 const CTA =
   "ios-press flex h-[52px] w-full items-center justify-center rounded-full bg-brand text-[16px] font-medium text-white outline-none transition-colors duration-200 hover:bg-brand-deep focus-visible:ring-4 focus-visible:ring-brand/30"
 
-/** Where to look: province → city (→ neighbourhood, in Tehran), like drilling down in iOS Settings. */
+/** Where to look: province → city → neighbourhood. */
 function PlaceSheet({
   open,
   onOpenChange,
-  city,
+  region,
   area,
   seeker,
   onPick,
   onLocate,
-  onWholeCity,
   wholeCity,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  city: string
+  region: Region
   area: string
   seeker: boolean
-  onPick: (city: string, area?: string) => void
+  onPick: (city: Region, area?: Place) => void
   onLocate: () => void
-  onWholeCity: () => void
-  /** Showing the whole city right now (no neighbourhood picked). */
   wholeCity: boolean
 }) {
-  const [province, setProvince] = useState<string | null>(null)
-  const [step, setStep] = useState<"province" | "city" | "area">("province")
-  const current = PROVINCES.find((item) => item.name === province)
+  const [provinces, setProvinces] = useState<Province[]>([])
+  const [current, setCurrent] = useState<Province | null>(null)
+  const [selected, setSelected] = useState<Region | null>(null)
+  const [loading, setLoading] = useState(false)
+  const request = useRef(0)
+  const city = region.name
+  const step = selected ? "area" : current ? "city" : "province"
+
+  useEffect(() => {
+    if (!open) return
+    setSelected(null)
+    setCurrent(null)
+    setLoading(false)
+    if (!provinces.length)
+      void import("./start-places")
+        .then(({ PROVINCES }) => setProvinces(PROVINCES))
+        .catch(() => {
+          onOpenChange(false)
+          showToast("فهرست شهرها باز نشد، دوباره امتحان کن")
+        })
+  }, [open, provinces.length, onOpenChange])
 
   const reset = (next: boolean) => {
-    if (!next) {
-      window.setTimeout(() => {
-        setStep("province")
-        setProvince(null)
-      }, 300)
-    }
+    request.current++
     onOpenChange(next)
   }
-  const back = () => setStep(step === "area" ? "city" : "province")
-  const choose = (nextCity: string, nextArea?: string) => {
-    reset(false)
-    onPick(nextCity, nextArea)
+  const back = () => {
+    request.current++
+    setLoading(false)
+    if (selected) setSelected(null)
+    else setCurrent(null)
   }
-  const whole = () => {
+  const chooseCity = async (name: string) => {
+    const id = ++request.current
+    setLoading(true)
+    try {
+      const next = name === city ? region : await loadRegion(name)
+      if (request.current === id) setSelected(next)
+    } catch {
+      if (request.current === id) showToast("محله‌ها باز نشدن، دوباره امتحان کن")
+    } finally {
+      if (request.current === id) setLoading(false)
+    }
+  }
+  const choose = (next: Region, nextArea?: Place) => {
     reset(false)
-    onWholeCity()
+    onPick(next, nextArea)
   }
 
   return (
@@ -961,7 +971,10 @@ function PlaceSheet({
         {step !== "city" ? (
           <button
             className="ios-press flex h-[52px] items-center gap-2.5 text-start text-[16px] text-ios-blue outline-none focus-visible:bg-black/[0.03]"
-            onClick={onLocate}
+            onClick={() => {
+              reset(false)
+              onLocate()
+            }}
             type="button"
           >
             <LocateFixed aria-hidden="true" className="size-5" strokeWidth={2} />
@@ -972,45 +985,45 @@ function PlaceSheet({
           <button
             aria-selected={wholeCity}
             className="ios-press flex h-[52px] items-center gap-2.5 text-start text-[16px] text-ios-blue outline-none focus-visible:bg-black/[0.03]"
-            onClick={whole}
+            onClick={() => choose(region)}
             role="option"
             type="button"
           >
             <TowerControl aria-hidden="true" className="size-5" strokeWidth={2} />
-            کل تهران
+            کل {city}
           </button>
         ) : null}
-        {step === "province"
-          ? PROVINCES.map((item) => (
-              <NavRow
+        {step === "province" ? (
+          provinces.map((item) => (
+            <NavRow
+              key={item.name}
+              label={item.name}
+              onClick={() => setCurrent(item)}
+              selected={item.cities.some((c) => c.name === city)}
+            />
+          ))
+        ) : selected ? (
+          <>
+            <OptionRow label={`کل ${selected.name}`} onSelect={() => choose(selected)} selected={wholeCity && city === selected.name} />
+            {selected.areas.map((item) => (
+              <OptionRow
                 key={item.name}
                 label={item.name}
-                onClick={() => {
-                  setProvince(item.name)
-                  setStep("city")
-                }}
-                selected={item.cities.includes(city)}
+                onSelect={() => choose(selected, item)}
+                selected={!wholeCity && city === selected.name && area === item.name}
               />
-            ))
-          : step === "city"
-            ? current?.cities.map((item) =>
-                item === "تهران" ? (
-                  <NavRow key={item} label={item} onClick={() => setStep("area")} selected={city === item} />
-                ) : (
-                  <OptionRow key={item} label={item} onSelect={() => choose(item)} selected={city === item} />
-                )
-              )
-            : [
-                <OptionRow key="whole" label="کل تهران" onSelect={whole} selected={wholeCity} />,
-                ...AREAS.map((item) => (
-                  <OptionRow
-                    key={item}
-                    label={item}
-                    onSelect={() => choose("تهران", item)}
-                    selected={!wholeCity && city === "تهران" && area === item}
-                  />
-                )),
-              ]}
+            ))}
+          </>
+        ) : (
+          current?.cities.map((item) => (
+            <NavRow key={item.name} label={item.name} onClick={() => void chooseCity(item.name)} selected={city === item.name} />
+          ))
+        )}
+        {loading || !provinces.length ? (
+          <p role="status" className="py-3 text-[14px] text-label-secondary">
+            داریم فهرست رو میاریم…
+          </p>
+        ) : null}
       </div>
     </Sheet>
   )

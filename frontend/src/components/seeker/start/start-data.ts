@@ -82,8 +82,6 @@ export const CAPTIONS: Record<Role, Record<Commute, string>> = {
   },
 }
 
-export const AREAS = ["مرزداران", "صادقیه", "ونک", "تجریش", "پونک", "سعادت‌آباد", "نارمک"]
-
 /* ---------- Results (flat map) ---------- */
 
 export type JobType = "full" | "part" | "remote"
@@ -103,13 +101,83 @@ export type NearbyJob = {
 }
 
 export const NEARBY_JOBS: NearbyJob[] = [
-  { id: "n1", title: "حسابدار ارشد", company: "گروه آرمان", area: "مرزداران", salary: "۲۸ تا ۳۴ میلیون", minutes: 6, mode: "walk", type: "full", pin: { x: 30, y: 150, label: "حسابدار" } },
-  { id: "n2", title: "برنامه‌نویس فرانت‌اند", company: "نوآوران پارس", area: "صادقیه", salary: "۴۰ تا ۵۵ میلیون", minutes: 8, mode: "metro", type: "full", pin: { x: 34, y: 286, label: "برنامه‌نویس" } },
-  { id: "n3", title: "فروشنده‌ی فروشگاه", company: "پوشاک آرین", area: "مرزداران", salary: "۱۸ تا ۲۲ میلیون", minutes: 10, mode: "walk", type: "part", pin: { x: 236, y: 120, label: "فروشنده" } },
-  { id: "n4", title: "انباردار", company: "ستاره پخش", area: "شهرک غرب", salary: "۱۶ تا ۲۰ میلیون", minutes: 12, mode: "bus", type: "full", pin: { x: 250, y: 300, label: "انباردار" } },
-  { id: "n5", title: "پشتیبان مشتریان", company: "فین‌تک آوا", area: "دورکاری", salary: "۱۸ تا ۲۴ میلیون", minutes: 0, mode: "walk", type: "remote", pin: null },
-  { id: "n6", title: "صندوقدار", company: "هایپر سبز", area: "مرزداران", salary: "۱۴ تا ۱۷ میلیون", minutes: 14, mode: "walk", type: "part", pin: null },
-  { id: "n7", title: "طراح محصول", company: "استودیو رنگ", area: "دورکاری", salary: "۳۵ تا ۴۵ میلیون", minutes: 0, mode: "walk", type: "remote", pin: null },
+  {
+    id: "n1",
+    title: "حسابدار ارشد",
+    company: "گروه آرمان",
+    area: "مرزداران",
+    salary: "۲۸ تا ۳۴ میلیون",
+    minutes: 6,
+    mode: "walk",
+    type: "full",
+    pin: { x: 30, y: 150, label: "حسابدار" },
+  },
+  {
+    id: "n2",
+    title: "برنامه‌نویس فرانت‌اند",
+    company: "نوآوران پارس",
+    area: "صادقیه",
+    salary: "۴۰ تا ۵۵ میلیون",
+    minutes: 8,
+    mode: "metro",
+    type: "full",
+    pin: { x: 34, y: 286, label: "برنامه‌نویس" },
+  },
+  {
+    id: "n3",
+    title: "فروشنده‌ی فروشگاه",
+    company: "پوشاک آرین",
+    area: "مرزداران",
+    salary: "۱۸ تا ۲۲ میلیون",
+    minutes: 10,
+    mode: "walk",
+    type: "part",
+    pin: { x: 236, y: 120, label: "فروشنده" },
+  },
+  {
+    id: "n4",
+    title: "انباردار",
+    company: "ستاره پخش",
+    area: "شهرک غرب",
+    salary: "۱۶ تا ۲۰ میلیون",
+    minutes: 12,
+    mode: "bus",
+    type: "full",
+    pin: { x: 250, y: 300, label: "انباردار" },
+  },
+  {
+    id: "n5",
+    title: "پشتیبان مشتریان",
+    company: "فین‌تک آوا",
+    area: "دورکاری",
+    salary: "۱۸ تا ۲۴ میلیون",
+    minutes: 0,
+    mode: "walk",
+    type: "remote",
+    pin: null,
+  },
+  {
+    id: "n6",
+    title: "صندوقدار",
+    company: "هایپر سبز",
+    area: "مرزداران",
+    salary: "۱۴ تا ۱۷ میلیون",
+    minutes: 14,
+    mode: "walk",
+    type: "part",
+    pin: null,
+  },
+  {
+    id: "n7",
+    title: "طراح محصول",
+    company: "استودیو رنگ",
+    area: "دورکاری",
+    salary: "۳۵ تا ۴۵ میلیون",
+    minutes: 0,
+    mode: "walk",
+    type: "remote",
+    pin: null,
+  },
 ]
 
 export const TOP_ROLES = [
@@ -130,48 +198,8 @@ export const VOICE_DEMO: Record<Role, string> = {
   employer: "دو تا فروشنده برای شیفت عصر",
 }
 
-/* ---------- The real map of Tehran ---------- */
-
 /** [longitude, latitude] */
 export type LngLat = [number, number]
-
-/** Where each neighbourhood in the picker sits on the map (its main square or street). */
-export const AREA_CENTER: Record<string, LngLat> = {
-  مرزداران: [51.3575, 35.7377],
-  صادقیه: [51.3322, 35.7183],
-  ونک: [51.4097, 35.7575],
-  تجریش: [51.4337, 35.8043],
-  پونک: [51.331, 35.7617],
-  "سعادت‌آباد": [51.3775, 35.779],
-  نارمک: [51.501, 35.742],
-}
-
-/** Quiet place names drawn on the map (Persian, in the app's own type). */
-export const MAP_LABELS: { name: string; at: LngLat; landmark?: boolean }[] = [
-  { name: "برج میلاد", at: [51.3753, 35.7448], landmark: true },
-  { name: "میدان آزادی", at: [51.338, 35.6997], landmark: true },
-  { name: "پارک ملت", at: [51.4125, 35.7792], landmark: true },
-  { name: "میدان انقلاب", at: [51.3913, 35.7009], landmark: true },
-  { name: "میدان ولیعصر", at: [51.4072, 35.712], landmark: true },
-  { name: "شهرک غرب", at: [51.372, 35.759] },
-  { name: "یوسف‌آباد", at: [51.407, 35.733] },
-  { name: "مرزداران", at: [51.3575, 35.7377] },
-  { name: "صادقیه", at: [51.3322, 35.7183] },
-  { name: "ونک", at: [51.4097, 35.7575] },
-  { name: "تجریش", at: [51.4337, 35.8043] },
-  { name: "پونک", at: [51.331, 35.7617] },
-  { name: "سعادت‌آباد", at: [51.3775, 35.779] },
-  { name: "نارمک", at: [51.501, 35.742] },
-  { name: "ستارخان", at: [51.3555, 35.7095] },
-  { name: "گیشا", at: [51.379, 35.7335] },
-]
-
-/** The whole city, where the camera starts before it dives into your neighbourhood. */
-export const TEHRAN_OVERVIEW = { center: [51.392, 35.725] as LngLat, zoom: 9.8 }
-export const TEHRAN_BOUNDS: [LngLat, LngLat] = [
-  [51.05, 35.55],
-  [51.72, 35.86],
-]
 
 /** Camera zoom per commute, chosen so the chosen ring fills the phone width. */
 export const MAP_ZOOM: Record<Commute, number> = { 5: 14.6, 15: 13.7, 30: 13.15, 45: 12.8 }
